@@ -16,7 +16,7 @@ cutwitness audit --filter rtk_log_ref --split dev --pair d01-f0 --shrink --expor
 
 预期退出码 **1**。压缩后每侧从 370 减到 44 token，两个输出均为 116 字节。`.local/regression/` 里有 `witness.json` 和 `test_cutwitness_regression.py`。旧规则会把这条测试跑红。用 `cutwitness shrink --witness .local/regression/witness.json --filter field_aware_v1` 重放，同一输入恢复可区分，退出码为 0。
 
-自己的工具用 `cutwitness audit --cmd "python filter.py" --suite logs --shrink`。每侧独立进程，从 stdin 读取 UTF-8，默认 5 秒超时。只运行可信、可重复调用的命令。[Python、TypeScript、Rust 和 Actions 接入示例](https://eason20050822.github.io/cutwitness/#/cli)
+自己的工具用 `cutwitness audit --cmd "python filter.py" --suite logs --shrink`。导出时可用 `--filter-version` 附上工具版本或提交号。每侧独立进程，从 stdin 读取 UTF-8，默认 5 秒超时。只运行可信、可重复调用的命令。[Python、TypeScript、Rust 和 Actions 接入示例](https://eason20050822.github.io/cutwitness/#/cli)
 
 ## 三条实测结论
 

@@ -11,7 +11,8 @@ from ..witness.ddmin import Reduction, select
 
 
 def bundle(
-    pair: Pair, adapter: Filter, obs: Observation, reduction: Reduction | None = None
+    pair: Pair, adapter: Filter, obs: Observation, reduction: Reduction | None = None,
+    *, command_version: str | None = None,
 ) -> dict:
     """Preserve original evidence, with a compact example for the regression test."""
     target = select(pair, reduction.kept) if reduction else pair
@@ -21,7 +22,8 @@ def bundle(
     if isinstance(adapter, SubprocessFilter):
         # Never execute an arbitrary --version command to guess a tool's provenance.
         spec = dict(
-            name=adapter.name, command=adapter.command, timeout=adapter.timeout, version=None
+            name=adapter.name, command=adapter.command, timeout=adapter.timeout,
+            version=command_version,
         )
     else:
         spec = dict(name=adapter.name, budget=getattr(adapter, "budget", 384), version=__version__)

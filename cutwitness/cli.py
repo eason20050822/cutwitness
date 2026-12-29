@@ -58,6 +58,10 @@ def _parser() -> argparse.ArgumentParser:
                 help="Trusted executable and arguments. Raw UTF-8 stdin, no implicit shell.",
             )
             sub.add_argument(
+                "--filter-version", metavar="REV",
+                help="Record a release, revision or digest for --cmd in JSON and pytest exports.",
+            )
+            sub.add_argument(
                 "--timeout", default=5.0, type=float, help="Seconds per invocation (5)."
             )
             sub.add_argument(
@@ -243,7 +247,10 @@ def _audit(args: argparse.Namespace, adapter: Filter) -> int:
                 folder = folder / f"cw_{i:03}_{slug}"
                 folder.mkdir(parents=True, exist_ok=True)
                 (folder / "__init__.py").touch(exist_ok=True)
-            write(bundle(row.pair, adapter, row.obs, row.reduction), folder)
+            data = bundle(
+                row.pair, adapter, row.obs, row.reduction, command_version=args.filter_version
+            )
+            write(data, folder)
     if args.report_html:
         _report(args.report_html, adapter.name, summaries, findings)
     print(_color(adapter.name, 36), *summaries, sep="\n")
@@ -261,7 +268,7 @@ def _shrink(args: argparse.Namespace, adapter: Filter) -> int:
     if row.reduction is None:
         print(f"{adapter.name}: no collision on replay", file=sys.stderr)
         return 0
-    data = bundle(pair, adapter, row.obs, row.reduction)
+    data = bundle(pair, adapter, row.obs, row.reduction, command_version=args.filter_version)
     if args.export_ci:
         write(data, args.export_ci)
     else:
@@ -275,6 +282,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.action == "audit" and args.split == "dev" and args.suite == "real":
         parser.error("--suite real cannot be used with --split dev")
+    if args.action in ("audit", "shrink") and args.filter_version is not None:
+        if args.cmd is None or not args.filter_version.strip():
+            parser.error("--filter-version requires --cmd and a nonempty revision")
     try:
         if args.action in ("audit", "shrink"):
             adapter = (

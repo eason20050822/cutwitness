@@ -72,6 +72,21 @@ def test_external_and_html_escape(tmp_path: Path):
     assert "exit 7" in page
 
 
+def test_external_revision_roundtrip(tmp_path: Path, capsys):
+    cmd = f'"{Path(sys.executable).as_posix()}" -V'
+    version = sys.version.split()[0]
+    args = ["--cmd", cmd, "--filter-version", version]
+    assert dev("--pair", "d01-f0", *args, "--export-ci", str(tmp_path)) == 1
+    path = tmp_path / "witness.json"
+    spec = json.loads(path.read_text(encoding="utf-8"))["filter"]
+    assert spec["version"] == version
+    text = (tmp_path / "test_cutwitness_regression.py").read_text(encoding="utf-8")
+    assert f"FILTER = {spec!r}" in text
+    capsys.readouterr()
+    assert main(["shrink", "--witness", str(path), *args]) == 1
+    assert json.loads(capsys.readouterr().out)["filter"] == spec
+
+
 def test_canonical_never_blocks(tmp_path: Path, capsys):
     script = tmp_path / "handles.py"
     script.write_text(
@@ -88,6 +103,8 @@ def test_canonical_never_blocks(tmp_path: Path, capsys):
     "args",
     [
         ["--filter", "identity", "--cmd", "other"],
+        ["--filter", "identity", "--filter-version", "other"],
+        ["--cmd", "other", "--filter-version", " "],
         ["--filter", "identity", "--suite", "real"],
         [],
     ],
