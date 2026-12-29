@@ -22,7 +22,7 @@ print(sum(b"ERROR" in row for row in rows))`,
     body: String.raw`import { readFileSync } from 'node:fs'
 
 const rows: string[] = readFileSync(0, 'utf8').split(/\r?\n/)
-console.log(rows.filter(row => row.includes('ERROR')).length)`,
+console.log(String(rows.filter(row => row.includes('ERROR')).length))`,
     command: 'node --experimental-strip-types filter.ts',
     build: '',
   },

@@ -24,7 +24,7 @@ if (process.env.CW_COMPILE_EXAMPLES && !process.env.CW_SITE) {
       if (key === 'Rust') execFileSync('rustc',[file],{cwd:info.outputDir})
       for (const input of inputs) {
         const text = execFileSync(command[0], command.slice(1), {cwd:info.outputDir,input,encoding:'utf8'})
-        expect(text.trim()).toBe('40')
+        expect(text, key + ' stdout must contain the count and one LF').toBe('40\n')
       }
     }
   })
