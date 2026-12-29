@@ -1,0 +1,100 @@
+name: Verify and publish CutWitness
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cutwitness-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHONUTF8: "1"
+  TOKENIZERS_PARALLELISM: "false"
+
+jobs:
+  engine:
+    name: Engine · ${{ matrix.os }} · Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.10"}
+          - {os: ubuntu-latest, python: "3.11"}
+          - {os: windows-latest, python: "3.11"}
+          - {os: macos-latest, python: "3.12"}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e ".[dev]"
+      - run: ruff check
+      - run: python -m pytest -q
+      - name: Verify original benchmark source
+        shell: bash
+        run: |
+          test "$(git rev-parse v1-filter-freeze^{commit})" = 165826c4c4d3b3dc556f76e969f1eb607fbc749b
+          git diff --exit-code v1-filter-freeze -- cutwitness/{corpus,eval,filters,witness,models.py,cpu.py,tokens.py,freeze.py,freeze.json,qwen-tokenizer.json.gz} docs/PROTOCOL.md
+      - run: cutwitness bench-cpu --check --verify-minima
+      - run: cutwitness bench-llm --check --pilot
+      - run: cutwitness bench-llm --check
+      - run: cutwitness export-demo --check
+
+  viewer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend run typecheck
+      - run: npm --prefix frontend run build
+      - name: Install browser
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Test committed HTML with networking disabled
+        env:
+          CW_OFFLINE_ONLY: "1"
+        run: npm --prefix frontend run test:offline
+      - run: npm --prefix frontend run build:offline
+      - name: Exercise both builds and compile the three CLI examples
+        env:
+          CW_COMPILE_EXAMPLES: "1"
+        run: npm --prefix frontend run test:e2e
+      - run: cp standalone/CutWitness.html frontend/dist/
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: frontend/dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [engine, viewer]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v5
