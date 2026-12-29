@@ -57,7 +57,7 @@ def sampling(study):
 
 def query(session, messages, start):
     payload = dict(model=MODEL, messages=messages, **session.info["sampling"])
-    response = session.client.post("/v1/chat/completions", json=payload)
+    response = session._client.post("/v1/chat/completions", json=payload)
     response.raise_for_status()
     return dict(
         messages=messages,
