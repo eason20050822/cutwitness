@@ -26,7 +26,7 @@ function Brand(){
 
 function App(){
   const [route,setRoute] = useState(location.hash)
-  const [key,id,filter] = route.replace(/^#\/?/,'').split('/')
+  const [key,id,filter,caseId] = route.replace(/^#\/?/,'').split('/')
   const active=nav.find(n=>n[0]===key)??nav[0]
   const sample=data.samples.find(s=>s.id===id)??data.samples[0]
   const mode=filters.find(f=>f===filter)??'rtk_log_ref'
@@ -56,11 +56,12 @@ function App(){
       </div>
     </header>
     <main className="site-frame page">
-      {active[0]==='matrix'?<Matrix openCase={openCase}/>:active[0]==='lab'?<Lab/>:active[0]==='cli'?<Guide/>:
+      {active[0]==='matrix'?<Matrix openCase={openCase}/>:active[0]==='lab'?<Lab study={id} strategy={filter} caseId={caseId}/>:active[0]==='cli'?<Guide/>:
         <Microscope key={sample.id+mode} sample={sample} filter={mode} openCase={openCase}/>}
     </main>
     <footer className="site-frame foot">
-      <span><CircleDot size={12}/> CutWitness <ChevronRight size={12}/><a href={repo+'/tree/'+data.tag} target="_blank" rel="noreferrer">{data.tag}</a></span>
+      <span><CircleDot size={12}/> CutWitness <ChevronRight size={12}/><a href={repo+'/tree/'+data.tag} target="_blank" rel="noreferrer">{data.tag}</a>
+      <a href={repo+'/tree/v2-study-freeze'} target="_blank" rel="noreferrer">v2-study-freeze</a></span>
       <span>SHA256 {data.freeze.slice(0,12)} · MIT</span>
     </footer>
   </>

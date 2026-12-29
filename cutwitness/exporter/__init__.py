@@ -10,27 +10,35 @@ from ..witness import Observation
 from ..witness.ddmin import Reduction, select
 
 
+def filter_spec(adapter: Filter, command_version: str | None) -> dict:
+    if isinstance(adapter, SubprocessFilter):
+        # Never execute arbitrary --version commands while collecting evidence.
+        return dict(
+            name=adapter.name,
+            command=adapter.command,
+            timeout=adapter.timeout,
+            version=command_version,
+        )
+    return dict(name=adapter.name, budget=getattr(adapter, "budget", 384), version=__version__)
+
+
 def bundle(
-    pair: Pair, adapter: Filter, obs: Observation, reduction: Reduction | None = None,
-    *, command_version: str | None = None,
+    pair: Pair,
+    adapter: Filter,
+    obs: Observation,
+    reduction: Reduction | None = None,
+    *,
+    command_version: str | None = None,
 ) -> dict:
     """Preserve original evidence, with a compact example for the regression test."""
     target = select(pair, reduction.kept) if reduction else pair
     visible = reduction.final if reduction else obs
     if target.truth("a") != pair.truth("a") or visible.grade != obs.grade:
         raise ValueError("reduction changed the witness")
-    if isinstance(adapter, SubprocessFilter):
-        # Never execute an arbitrary --version command to guess a tool's provenance.
-        spec = dict(
-            name=adapter.name, command=adapter.command, timeout=adapter.timeout,
-            version=command_version,
-        )
-    else:
-        spec = dict(name=adapter.name, budget=getattr(adapter, "budget", 384), version=__version__)
     return {
         "schema": "cutwitness/v1",
         "version": __version__,
-        "filter": spec,
+        "filter": filter_spec(adapter, command_version),
         "stream_encoding": "base64url",
         "pair": pair.model_dump(mode="json"),
         "observation": obs.model_dump(mode="json"),
@@ -85,7 +93,10 @@ def normalize(view):
 def pytest_source(data: dict) -> str:
     """Produce an executable red-to-green test, never a snapshot of broken behavior."""
     example, spec = data["example"], data["filter"]
-    if example["expected"]["a"] == example["expected"]["b"]:
+    if data["schema"] == "cutwitness/byol-v2":
+        if example["grade"] not in ("strict", "canonical"):
+            raise ValueError("a BYOL test requires a collision")
+    elif example["expected"]["a"] == example["expected"]["b"]:
         raise ValueError("a separation test requires opposite ground truth")
     visible = (data["reduction"] or {}).get("final", data["observation"])
     capture = {

@@ -2,13 +2,30 @@
 
 [在线诊断台](https://eason20050822.github.io/cutwitness/) · [下载单文件 HTML](https://github.com/eason20050822/cutwitness/raw/refs/heads/main/standalone/CutWitness.html) · [实测报告](docs/BENCHMARK_REPORT.md) · [CI](https://github.com/eason20050822/cutwitness/actions/workflows/deploy-pages.yml)
 
-Agent 把 40 次 ERROR 折成一条，唯一来自 `worker=1002` 的错误也跟着消失了。CutWitness 给压缩器喂两份答案相反的工具输出。如果 stdout、stderr 和退出码完全相同，就同步删行，把这对输入缩成可提交的 pytest 回归用例。
+Agent 把 40 次 ERROR 折成一条，唯一来自 `worker=1002` 的错误也跟着消失了。CutWitness 给压缩器喂两份不同的工具输出。如果 stdout、stderr 和退出码完全相同，就同步删行，把这对输入缩成可提交的 pytest 回归用例。
+
+**Study v2**　[24 对真实工具输出](https://eason20050822.github.io/cutwitness/#/lab/real) · [宿主补读净收益](https://eason20050822.github.io/cutwitness/#/lab/recovery) · [冻结协议](docs/PROTOCOL_V2.md)
 
 ![Chromium 断网实拍。第 41 行的 worker 不同，压缩后两边都只剩 worker 1001 的错误样例。](docs/assets/microscope.png)
 
-## 复现 41 行 → 3 行
+## 直接检查两份日志
 
-在仓库根目录用 Python 3.10+ 执行 `python -m pip install -e ".[dev]"`，然后运行一条审计命令。
+在仓库根目录使用 Python 3.10+。命令自带[两份示例](examples/)，替换文件和问题即可审计自己的日志。
+
+```sh
+python -m pip install -e ".[dev]"
+cutwitness check-pair --a examples/worker-a.log --b examples/worker-b.log --question "Did worker=1002 ever emit ERROR?" --filter rtk_log_ref --shrink --export-ci .local/worker --junit-xml .local/pair.xml --github-annotations
+```
+
+示例返回 **1**，打开 `.local/worker/report.html` 查看 41 行如何缩到 3 行。同目录的 `witness.json` 保留原文和每次试删，`test_cutwitness_regression.py` 对旧规则应当失败。可用 `--report-html` 单独指定报告路径。将 `--filter rtk_log_ref` 换为 `--cmd "python filter.py"` 可直接接入外部工具。
+
+- **输入**　`--a` 与 `--b` 是两份 UTF-8 stdout 文件，保留 CRLF、空行及末尾换行差异。可附加 `--stderr-a before.err --stderr-b after.err --exit-a 0 --exit-b 0`。两侧原始 stderr 和退出码独立透传，不同即仍可区分。过滤器的 stdout、stderr 和退出码也全部比较。
+- **边界**　BYOL 按原始行对齐，允许插入、缺行和不同长度。同步试删保留至少一个原有差异，复跑同一过滤器直到单个对齐单元不可再删。它只证明观测合并，未验证业务真值。导出前确认关键差异，分享前检查原文和命令里的敏感信息。
+- **CI**　`audit` 和 `check-pair` 都支持 `--junit-xml` 与 `--github-annotations`。严格碰撞返回 1，去句柄碰撞只告警，参数错误返回 2，执行或校验失败返回 3。JUnit 每对一个 testcase，执行错误和断言失败分开记录。
+
+## 已有真值的审计
+
+内置事件表能在每次删行后核对两侧答案是否仍然相反。
 
 ```sh
 cutwitness audit --filter rtk_log_ref --split dev --pair d01-f0 --shrink --export-ci .local/regression --report-html .local/audit.html
@@ -18,7 +35,16 @@ cutwitness audit --filter rtk_log_ref --split dev --pair d01-f0 --shrink --expor
 
 自己的工具用 `cutwitness audit --cmd "python filter.py" --suite logs --shrink`。导出时可用 `--filter-version` 附上工具版本或提交号。每侧独立进程，从 stdin 读取 UTF-8，默认 5 秒超时。只运行可信、可重复调用的命令。[Python、TypeScript、Rust 和 Actions 接入示例](https://eason20050822.github.io/cutwitness/#/cli)
 
-## 三条实测结论
+## Study v2 · 476 次本机推理
+
+v1 的 400 次首答没有一次请求补读。v2 先看模型能否引用到正确的原文，再单独测试宿主触发一次补读的收益。两项研究共享 [冻结提交 0d65ba7](https://github.com/eason20050822/cutwitness/commit/0d65ba783f9c17d75d589cfb7661619e3401a235)。
+
+- **实采 7B**　24 对 × 2 侧 × 5 组，共 240 次请求。成对全对数为全文 12、首尾 3、日志分组参考 0、索引参考 13、字段保留 12。全文只有 2 对还同时满足两侧引用合格。[一个摘录真实却看错文件名的案例](https://eason20050822.github.io/cutwitness/#/lab/real/identity/real-nginx-4)。
+- **宿主补读**　重跑 v1 同一批翻转题，120 次首答与 116 次追加请求。按样本对 × 压缩策略计，首屏严格碰撞救回 **7/15**。全部 60 组救回 14 组、损失 5 组，全对率 35% → 50%，差值的 95% 区间为 [−3.3, +33.3] 个百分点。每净增一组平均多花 7,082.3 输入、25.8 生成 token 和 4,945.3 ms 热时延。[救回](https://eason20050822.github.io/cutwitness/#/lab/recovery/rtk_log_ref/b01-f5) · [误改](https://eason20050822.github.io/cutwitness/#/lab/recovery/rtk_log_ref/b11-f2)。
+
+总体区间跨零，不能断言默认补读有稳定收益。实采和合成题的语料不同，无法据此单独估计引用提示的效果。[完整分组、费用与置信区间](docs/BENCHMARK_REPORT.md#study-v2)
+
+## v1 · 三条实测结论
 
 - **合成盲测**　20 个模板、120 对翻转、40 对不变。`rtk_log_ref` 在 70/120 对发生严格碰撞，`head_tail` 为 20/120。`field_aware_v1` 和 `context_mode_ref` 均为 0/120。零碰撞只能说明本次检查没有发现相同输出。
 - **工具实采**　pytest、Vite、Git、SQLite、FastAPI、Nginx 共 24 对、48 次受控采集。首尾截断命中 21/24 对，日志分组参考实现命中 24/24 对。样本专门改变关键事实，比例不能外推到生产流量。
@@ -36,12 +62,13 @@ python -m pytest -q
 cutwitness bench-cpu --check --verify-minima
 cutwitness bench-llm --pilot --check
 cutwitness bench-llm --check
+cutwitness bench-v2 --check
 cutwitness export-demo --check
 ```
 
 这些检查不启动模型。重新推理所需的模型指纹、独立输出目录和环境参数见[复现实验](docs/BENCHMARK_REPORT.md#复现实验)。前端构建与断网验收按 [Pages 工作流](.github/workflows/deploy-pages.yml) 执行。
 
-[架构与源码走读](docs/ARCHITECTURE_AND_WALKTHROUGH.md) · [冻结协议](docs/PROTOCOL.md) · [实采方法](cutwitness/corpus/real_world/README.md) · [三天研读](docs/STUDY_PLAN_3DAYS.md) · [岗位写法与 25 个追问](docs/INTERVIEW_PLAYBOOK.md)
+[架构与源码走读](docs/ARCHITECTURE_AND_WALKTHROUGH.md) · [冻结协议](docs/PROTOCOL.md) · [实采方法](cutwitness/corpus/real_world/README.md) · [三天研读](docs/STUDY_PLAN_3DAYS.md) · [岗位写法与 31 个追问](docs/INTERVIEW_PLAYBOOK.md)
 
 ## 五个项目
 

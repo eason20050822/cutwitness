@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 
 from . import __version__
+from .ci import Case, publish
 from .filters import NAMES, Filter, SubprocessFilter, get_filter
 from .models import Pair, Side, View
 from .witness import Observation, observe
@@ -39,6 +40,7 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="action", required=True)
     for command, summary in [
         ("audit", "Compare paired inputs and fail on byte-identical conflicting evidence."),
+        ("check-pair", "Compare two UTF-8 logs without a template or assumed truth labels."),
         ("shrink", "Replay the original pair and minimize it using the selected filter."),
         ("bench-cpu", "Run the deterministic CPU benchmark without a model."),
         ("bench-llm", "Run local Qwen inference or verify the recorded responses offline."),
@@ -46,7 +48,7 @@ def _parser() -> argparse.ArgumentParser:
         ("export-demo", "Prepare the dataset for Pages and the single-file viewer."),
     ]:
         sub = commands.add_parser(command, help=summary, description=summary, epilog=EXIT_HELP)
-        if command in {"audit", "shrink"}:
+        if command in {"audit", "shrink", "check-pair"}:
             choices = sub.add_mutually_exclusive_group(required=True)
             choices.add_argument(
                 "--filter",
@@ -59,7 +61,8 @@ def _parser() -> argparse.ArgumentParser:
                 help="Trusted executable and arguments. Raw UTF-8 stdin, no implicit shell.",
             )
             sub.add_argument(
-                "--filter-version", metavar="REV",
+                "--filter-version",
+                metavar="REV",
                 help="Record a release, revision or digest for --cmd in JSON and pytest exports.",
             )
             sub.add_argument(
@@ -72,7 +75,36 @@ def _parser() -> argparse.ArgumentParser:
                 help="Minimize and save witness.json and test_cutwitness_regression.py. "
                 "The first strict case goes in DIR, additional cases in subdirectories.",
             )
-            if command == "audit":
+            if command in {"audit", "check-pair"}:
+                sub.add_argument(
+                    "--junit-xml", type=Path, metavar="FILE", help="Save JUnit results."
+                )
+                sub.add_argument(
+                    "--github-annotations",
+                    action="store_true",
+                    help="Print a GitHub Actions error per strict collision.",
+                )
+                sub.add_argument("--shrink", action="store_true", help="Minimize each collision.")
+                sub.add_argument(
+                    "--report-html", type=Path, metavar="FILE", help="Offline HTML report."
+                )
+            if command == "check-pair":
+                for side in ("a", "b"):
+                    sub.add_argument(
+                        "--" + side, type=Path, required=True, help="Raw UTF-8 stdout file."
+                    )
+                    sub.add_argument(
+                        "--stderr-" + side, type=Path, help="Pass-through stderr file."
+                    )
+                    sub.add_argument(
+                        "--exit-" + side, type=int, default=0, help="Source status (0)."
+                    )
+                sub.add_argument(
+                    "--question",
+                    required=True,
+                    help="Public question. No oracle or semantic labels are inferred.",
+                )
+            elif command == "audit":
                 sub.add_argument(
                     "--suite",
                     default="all",
@@ -86,10 +118,6 @@ def _parser() -> argparse.ArgumentParser:
                     help="Synthetic split (default blind). Use dev before freezing filters.",
                 )
                 sub.add_argument("--pair", metavar="ID", help="Limit the suite to one pair ID.")
-                sub.add_argument("--shrink", action="store_true", help="Minimize each collision.")
-                sub.add_argument(
-                    "--report-html", type=Path, metavar="FILE", help="Offline HTML report."
-                )
             else:
                 sub.add_argument(
                     "--witness",
@@ -257,16 +285,74 @@ def _audit(args: argparse.Namespace, adapter: Filter) -> int:
             write(data, folder)
     if args.report_html:
         _report(args.report_html, adapter.name, summaries, findings)
+    if args.junit_xml or args.github_annotations:
+        cases = [
+            Case(row.pair.id, row.obs, len(row.reduction.kept) if row.reduction else None)
+            for row in findings
+        ]
+        publish(adapter.name, cases, args.junit_xml, args.github_annotations)
     print(_color(adapter.name, 36), *summaries, sep="\n")
     return int(findings[0].obs.grade == "strict")
 
 
+def _check_pair(args: argparse.Namespace, adapter: Filter, replay: dict | None = None) -> int:
+    from .byol import Logs, align, inspect_logs
+    from .exporter import write
+    from .log_report import write_html
+
+    if replay is None:
+
+        def read(path: Path, stderr: Path | None, code: int) -> View:
+            return View(
+                stdout=path.read_bytes(),
+                stderr=stderr.read_bytes() if stderr else b"",
+                exit_code=code,
+            )
+
+        logs = Logs(
+            question=args.question.strip(),
+            a=read(args.a, args.stderr_a, args.exit_a),
+            b=read(args.b, args.stderr_b, args.exit_b),
+        )
+    else:
+        logs = Logs.model_validate(replay["pair"])
+    shrink = replay is not None or args.shrink or bool(args.export_ci)
+    data = inspect_logs(logs, adapter, shrink, args.filter_version)
+    obs = Observation.model_validate(data["observation"])
+    reduced = data["reduction"]
+    remaining = len(reduced["kept"]) if reduced else None
+    html = getattr(args, "report_html", None)
+    if reduced and args.export_ci:
+        write(data, args.export_ci)
+        html = html or args.export_ci / "report.html"
+    if html:
+        write_html(html, data)
+    if replay is None:
+        label = f"{args.a.name} vs {args.b.name}"
+        publish(
+            adapter.name, [Case(label, obs, remaining)], args.junit_xml, args.github_annotations
+        )
+        size = f"  {len(align(logs.inputs()))} -> {remaining} aligned units" if reduced else ""
+        print(
+            _color(obs.grade, 31 if obs.grade == "strict" else 36),
+            f"BYOL  {adapter.name}{size}  truth=unlabelled",
+        )
+        if logs.a.visible() == logs.b.visible():
+            print("identical inputs: no source difference to test")
+    elif not args.export_ci:
+        print(json.dumps(data, ensure_ascii=True))
+    return int(obs.grade == "strict")
+
+
 def _shrink(args: argparse.Namespace, adapter: Filter) -> int:
+    from .byol import SCHEMA
     from .exporter import bundle, write
 
     raw = json.loads(args.witness.read_text(encoding="utf-8"))
     if not isinstance(raw, dict) or "pair" not in raw:
         raise ValueError("missing pair in witness JSON")
+    if raw.get("schema") == SCHEMA:
+        return _check_pair(args, adapter, raw)
     pair = Pair.model_validate(raw["pair"])
     row = _inspect(pair, adapter, True)
     if row.reduction is None:
@@ -286,17 +372,30 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.action == "audit" and args.split == "dev" and args.suite == "real":
         parser.error("--suite real cannot be used with --split dev")
-    if args.action in ("audit", "shrink") and args.filter_version is not None:
+    if args.action == "check-pair":
+        inputs = {p.resolve() for p in (args.a, args.b, args.stderr_a, args.stderr_b) if p}
+        targets = [path for path in (args.report_html, args.junit_xml) if path]
+        if args.export_ci:
+            targets.extend(
+                args.export_ci / p for p in ("test_cutwitness_regression.py", "witness.json")
+            )
+            if not args.report_html:
+                targets.append(args.export_ci / "report.html")
+        outputs = {p.resolve() for p in targets}
+        if inputs & outputs or len(outputs) != len(targets):
+            parser.error("provide distinct report paths that do not overwrite the logs")
+    if args.action in ("audit", "shrink", "check-pair") and args.filter_version is not None:
         if args.cmd is None or not args.filter_version.strip():
             parser.error("--filter-version requires --cmd and a nonempty revision")
     try:
-        if args.action in ("audit", "shrink"):
+        if args.action in ("audit", "shrink", "check-pair"):
             adapter = (
                 SubprocessFilter(args.cmd, args.timeout)
                 if args.cmd is not None
                 else get_filter(args.filter)
             )
-            return (_audit if args.action == "audit" else _shrink)(args, adapter)
+            entry = {"audit": _audit, "check-pair": _check_pair, "shrink": _shrink}
+            return entry[args.action](args, adapter)
         if args.action == "bench-cpu":
             from .cpu import run
 
@@ -326,5 +425,10 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         return 130
     except (ValueError, RuntimeError, OSError, httpx.HTTPError) as exc:
+        if getattr(args, "junit_xml", None):
+            try:
+                publish(args.action, [], args.junit_xml, False, error=str(exc))
+            except OSError as report_error:
+                print(f"JUnit error: {report_error}", file=sys.stderr)
         print(_color("error", 31, error=True), exc, file=sys.stderr)
         return 3

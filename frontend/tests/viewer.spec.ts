@@ -117,11 +117,60 @@ for (const mode of ['site', 'offline']) {
       await expect(page.getByLabel('导出回归用例')).not.toBeChecked()
       await page.getByLabel('复制 audit',{exact:true}).click()
       await expect.poll(() => clipboard(page)).toBe('cutwitness audit --filter rtk_log_ref --suite real --report-html report.html')
+      await page.getByLabel('JUnit XML').check()
+      await page.getByLabel('GitHub 注释').check()
+      await page.getByLabel('复制 audit',{exact:true}).click()
+      await expect.poll(() => clipboard(page)).toContain('--junit-xml artifacts/audit.xml --github-annotations')
+      await page.getByLabel('复制 check-pair',{exact:true}).click()
+      await expect.poll(() => clipboard(page)).toContain('check-pair --a examples/worker-a.log --b examples/worker-b.log')
       for (const [language,file] of [['Python','filter.py'],['Rust','filter.rs'],['TypeScript','filter.ts']]) {
         await page.getByRole('button',{name:language,exact:true}).click()
         await expect(page.getByLabel('复制 '+file)).toBeVisible()
         await expect(page.locator('.cg-snippet pre').filter({hasText:'--cmd'}).first()).toContainText(file)
       }
+    })
+
+    test('Study 2A opens a verbatim but incorrect citation and switches back to v1', async ({page}) => {
+      await visit(page,'lab')
+      await page.getByText('v2A · 工具实采').click()
+      await expect(page.locator('a.s-capture')).toHaveCount(5)
+      await expect(page.locator('a.s-capture[aria-current]')).toContainText('12/24')
+      await page.getByLabel('检索样本对').fill('real-nginx-4')
+      await page.locator('[data-pair=real-nginx-4]').click()
+      await expect(page.locator('.s-side').first().locator('pre').first()).toContainText('/bundles/7412.js')
+      await expect(page.locator('.s-side').first().locator('.s-fail')).toHaveText('YES')
+      await page.locator('.s-raw summary').first().click()
+      await expect(page.locator('.s-raw pre').first()).toContainText('ANSWER:')
+      await page.locator('a.s-capture[href$=context_mode_ref]').click()
+      await expect(page.locator('a.s-capture[aria-current]')).toContainText('13/24')
+      await page.getByText('v1 · 合成盲测').click()
+      await expect(page.locator('.lab-recovery')).toContainText('无法估计收益')
+    })
+
+    test('Study 2B compares host gains, losses, strict subset and pair permalink', async ({page}) => {
+      await visit(page,'lab')
+      await page.getByText('v2B · 宿主补读').click()
+      await expect(page.locator('.s-total')).toContainText('21/60')
+      await expect(page.locator('.s-total')).toContainText('30/60')
+      await expect(page.locator('.s-combined')).toContainText('63,741')
+      await page.getByLabel('筛选结果').selectOption('loss')
+      await expect(page.locator('[data-pair]')).toHaveCount(1)
+      await page.locator('[data-pair=b11-f2]').click()
+      await expect(page.locator('.s-pair .s-fail').first()).toHaveText('损失')
+      await page.getByText('仅严格碰撞').click()
+      await expect(page.locator('.s-total')).toContainText('7/15')
+      await expect(page.locator('.s-combined')).toContainText('1,131.4')
+      await page.getByLabel('筛选结果').selectOption('gain')
+      await expect(page.locator('[data-pair]')).toHaveCount(5)
+      await page.locator('[data-pair=b01-f5]').click()
+      await page.getByText('单对链接').click()
+      await page.reload()
+      await expect(page.locator('[data-pair=b01-f5]')).toHaveAttribute('aria-expanded','true')
+      await expect(page.locator('.s-side').first().locator('.s-evidence')).toContainText('shard[6840] lease expired')
+      await expect(page.locator('.s-side').first().locator('.s-pass')).toHaveText('YES')
+      await page.getByText('打开反例显微镜').click()
+      await expect(page.getByLabel('选择样本')).toHaveValue('b01-f5')
+      await expect(page.locator('.verdict.strict')).toBeVisible()
     })
 
     test('375px layout fits every route including raw JSON', async ({page}) => {
@@ -132,6 +181,13 @@ for (const mode of ['site', 'offline']) {
         if (slug === 'lab') {
           await page.locator('.lab-entry > summary').first().click()
           await page.locator('.lab-entry details summary').first().click()
+          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+          for (const id of ['real','recovery']) {
+            await page.locator('.study-tabs a[href="#/lab/'+id+'"]').click()
+            await page.locator('[data-pair]').first().click()
+            await page.locator('.s-raw summary').first().click()
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+          }
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
       }

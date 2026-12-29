@@ -45,10 +45,14 @@ jobs:
         shell: bash
         run: |
           test "$(git rev-parse v1-filter-freeze^{commit})" = 165826c4c4d3b3dc556f76e969f1eb607fbc749b
+          test "$(git rev-parse v1-filter-freeze)" = 9e03e655273e2dbdd9974e4aee51120ba62cbf66
+          test "$(git rev-parse v2-study-freeze^{commit})" = 0d65ba783f9c17d75d589cfb7661619e3401a235
+          git diff --exit-code v2-study-freeze -- cutwitness/study docs/PROTOCOL_V2.md
           git diff --exit-code v1-filter-freeze -- cutwitness/{corpus,eval,filters,witness,models.py,cpu.py,tokens.py,freeze.py,freeze.json,qwen-tokenizer.json.gz} docs/PROTOCOL.md
       - run: cutwitness bench-cpu --check --verify-minima
       - run: cutwitness bench-llm --check --pilot
       - run: cutwitness bench-llm --check
+      - run: cutwitness bench-v2 --check
       - run: cutwitness export-demo --check
 
   viewer:

@@ -11,6 +11,8 @@ from .eval.run import check_archive
 from .exporter import bundle, pytest_source
 from .filters import get_filter
 from .models import Pair
+from .study.run import TARGETS
+from .study.run import check_archive as check_study
 from .tokens import count
 from .witness import Observation, observe
 from .witness.ddmin import Reduction, select
@@ -88,10 +90,16 @@ def run(check: bool = False) -> None:
     )
     llm = json.loads((bench / "real_llm_results.json").read_text(encoding="utf-8"))
     check_archive(llm)
+    studies = {}
+    for key, name in TARGETS.items():
+        archive = json.loads((bench / name).read_text(encoding="utf-8"))
+        check_study(archive, key)
+        studies[key] = archive
     data = {
         "samples": examples,
         "matrix": raw["summary"],
         "llm": llm,
+        "v2": studies,
         "tag": raw["tag"],
         "freeze": raw["freeze"],
     }

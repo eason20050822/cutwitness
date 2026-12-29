@@ -54,14 +54,17 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - run: pip install git+https://github.com/eason20050822/cutwitness.git@v1-filter-freeze
-      - run: cutwitness audit --cmd "python filter.py" --suite logs --timeout 5`
+      - run: pip install git+https://github.com/eason20050822/cutwitness.git@main
+      - run: cutwitness audit --cmd "python filter.py" --suite logs --timeout 5 --junit-xml artifacts/audit.xml --github-annotations`
 const install = `git clone https://github.com/eason20050822/cutwitness.git
 cd cutwitness
 python -m pip install -e ".[dev]"`
 const verify = `cutwitness bench-cpu --check --verify-minima
 cutwitness bench-llm --check
+cutwitness bench-v2 --check
 cutwitness export-demo --check`
+const ownLogs = `cutwitness check-pair --a examples/worker-a.log --b examples/worker-b.log --question "Did worker=1002 ever emit ERROR?" --filter rtk_log_ref --shrink --export-ci artifacts/worker --report-html artifacts/worker/report.html --junit-xml artifacts/pair.xml --github-annotations`
+const externalLogs = `cutwitness check-pair --a before.log --b after.log --stderr-a before.err --stderr-b after.err --exit-a 0 --exit-b 0 --question "Did the retry fail?" --cmd "python filter.py" --shrink --export-ci artifacts/retry`
 const replay = `cutwitness shrink --witness cases/witness.json --filter rtk_log_ref
 python -m pytest -q cases/test_cutwitness_regression.py`
 const exits = [
@@ -105,11 +108,14 @@ export default function Guide() {
   const [exportCi, setExportCi] = useState(true)
   const [report, setReport] = useState(true)
   const [shrink, setShrink] = useState(true)
+  const [junit, setJunit] = useState(false)
+  const [annotations, setAnnotations] = useState(false)
   const [language, setLanguage] = useState<keyof typeof examples>('Python')
   const sample = examples[language]
   const audit = [
     'cutwitness audit --filter', filter, '--suite', suite, shrink && '--shrink',
     exportCi && '--export-ci cases', report && '--report-html report.html',
+    junit && '--junit-xml artifacts/audit.xml', annotations && '--github-annotations',
   ].filter(Boolean).join(' ')
   const external = sample.build + 'cutwitness audit --cmd "' + sample.command
     + '" --split dev --pair d01-f0 --timeout 5 --shrink'
@@ -138,6 +144,8 @@ export default function Guide() {
               if (e.target.checked) setShrink(true)
             }} />导出回归用例</label>
             <label><input type="checkbox" checked={report} onChange={e => setReport(e.target.checked)} />HTML 报告</label>
+            <label><input type="checkbox" checked={junit} onChange={e => setJunit(e.target.checked)} />JUnit XML</label>
+            <label><input type="checkbox" checked={annotations} onChange={e => setAnnotations(e.target.checked)} />GitHub 注释</label>
           </div>
           <Snippet title="audit" code={audit} />
           <p>默认读取盲测集，all 同时包含实采。导出时仅为严格碰撞和去句柄碰撞生成用例，并自动缩减。建议每次使用空目录。</p>
@@ -166,6 +174,14 @@ export default function Guide() {
           <p>Python 3.10+ · 在独立虚拟环境中安装。CPU 审计和已有推理档案的校验都不加载模型。</p>
           <Snippet title="安装" code={install} />
           <Snippet title="校验归档" code={verify} />
+        </section>
+        <section>
+          <h2><FileCode2 size={17}/>自己的日志 · BYOL</h2>
+          <p>在仓库根目录复现 41 行缩到 3 行的反例。两份日志的最后一行归属不同，分组后输出相同。退出码为 1，打开 artifacts/worker/report.html 查看差异。</p>
+          <Snippet title="check-pair" code={ownLogs} />
+          <p>换成自己的 UTF-8 文件和外部程序。原始 stderr、退出码单独保留，任一不同都能区分两侧。缩减只保证原文仍有差异，业务真值需人工核对。</p>
+          <Snippet title="check-pair 外部命令" code={externalLogs} />
+          <p>--export-ci 同时保存原文、缩减轨迹、pytest 和离线报告。日志可能含敏感字段，分享前先脱敏。</p>
         </section>
         <section>
           <h2><CircleAlert size={17} />退出码</h2>

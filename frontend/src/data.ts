@@ -1,5 +1,6 @@
 import { gunzipSync, strFromU8 } from 'fflate'
 import payload from './evidence.b64?raw'
+import type {Studies} from './Study'
 
 export const filters = [
   'identity', 'head_tail', 'error_grep', 'rtk_log_ref', 'context_mode_ref', 'field_aware_v1',
@@ -57,7 +58,7 @@ export type Archive = {
 }
 type Dataset = {
   samples:Sample[]; matrix:Record<'blind'|'real',Record<FilterName,Cell>>
-  llm:Archive; tag:string; freeze:string
+  llm:Archive; v2: Studies; tag:string; freeze:string
 }
 export const data:Dataset = JSON.parse(strFromU8(gunzipSync(
   Uint8Array.from(atob(payload.trim()), c=>c.charCodeAt(0))

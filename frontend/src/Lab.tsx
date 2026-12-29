@@ -6,8 +6,9 @@ import {
 } from 'recharts'
 import { data, labels, percent, type Arm, type Trial } from './data'
 import './Lab.css'
+import Study from './Study'
 
-const { summary, rows, server, resamples } = data.llm
+const { summary, rows, resamples } = data.llm
 const questions = new Map(data.samples.map(s => [s.id, s.question]))
 const arms: Arm[] = ['identity', 'head_tail', 'rtk_log_ref', 'context_mode_ref', 'field_aware_v1']
 const compact: Record<Arm, string> = {
@@ -253,17 +254,26 @@ function Ledger({ arm }: { arm: Arm }) {
   </section>
 }
 
-export default function Lab() {
+export default function Lab({study,strategy,caseId}:{study?:string;strategy?:string;caseId?:string}) {
   const [arm, choose] = useState<Arm>('field_aware_v1')
+  const version = study === 'real' || study === 'recovery' ? study : 'v1'
+  const archive = version==='v1' ? data.llm : data.v2[version]
+  const info = archive.server
   return <div className="lab">
     <div className="lab-head">
       <div>
         <h1>7B 实验室</h1>
-        <p>{server.model} <span>{rows.length} 次首答 · {rows.filter(r => r.turns.length > 1).length} 次补读</span></p>
+        <p>{info.model} <span>{archive.rows.length} 次首答 · {archive.rows.filter(r => r.turns.length > 1).length} 次补读</span></p>
       </div>
-      <details><summary><Cpu size={15}/>{server.device}<ChevronDown size={14}/></summary>
-        <code>SHA256 {server.sha256}<br />启动 {number(server.startup_ms)} ms</code></details>
+      <details><summary><Cpu size={15}/>{info.device}<ChevronDown size={14}/></summary>
+        <code>SHA256 {info.sha256}<br />启动 {number(info.startup_ms)} ms</code></details>
     </div>
+    <div className="study-tabs" aria-label="实验版本">
+      <a href="#/lab" aria-current={version==='v1'?'page':undefined}>v1 · 合成盲测</a>
+      <a href="#/lab/real" aria-current={version==='real'?'page':undefined}>v2A · 工具实采</a>
+      <a href="#/lab/recovery" aria-current={version==='recovery'?'page':undefined}>v2B · 宿主补读</a>
+    </div>
+    {version==='v1' ? <>
     <div className="lab-choices">
       {arms.map(key => <button type="button" key={key} data-arm={key} aria-pressed={arm === key} onClick={() => choose(key)}>
         <i style={{ background: color[key] }}/>{labels[key]}{key.endsWith('_ref') && ' Ref'}
@@ -273,5 +283,6 @@ export default function Lab() {
     <Charts arm={arm} choose={choose} />
     <Recovery arm={arm} />
     <Ledger key={arm} arm={arm} />
+    </> : <Study key={[version,strategy,caseId].join('/')} kind={version} strategy={strategy} caseId={caseId}/>}
   </div>
 }
