@@ -42,6 +42,7 @@ def _parser() -> argparse.ArgumentParser:
         ("shrink", "Replay the original pair and minimize it using the selected filter."),
         ("bench-cpu", "Run the deterministic CPU benchmark without a model."),
         ("bench-llm", "Run local Qwen inference or verify the recorded responses offline."),
+        ("bench-v2", "Run or verify evidence-first and paired host readback studies."),
         ("export-demo", "Prepare the dataset for Pages and the single-file viewer."),
     ]:
         sub = commands.add_parser(command, help=summary, description=summary, epilog=EXIT_HELP)
@@ -109,10 +110,13 @@ def _parser() -> argparse.ArgumentParser:
             sub.add_argument(
                 "--verify-minima", action="store_true", help="Recheck each single-row deletion."
             )
+        if command == "bench-v2":
+            sub.add_argument("--study", choices=("all", "real", "recovery"), default="all")
         if command == "bench-llm":
             sub.add_argument("--pilot", action="store_true", help="Use development cases only.")
             sub.add_argument("--model", help="Model alias used for chat completions.")
             sub.add_argument("--base-url", help="Existing loopback OpenAI-compatible service URL.")
+        if command in ("bench-llm", "bench-v2"):
             sub.add_argument("--weights", type=Path, help="Path to pinned Q4_K_M GGUF.")
             sub.add_argument("--server", type=Path, help="Path to llama-server executable.")
             sub.add_argument("--device", default="Vulkan0", help="llama.cpp device (none for CPU).")
@@ -297,6 +301,10 @@ def main(argv: list[str] | None = None) -> int:
             from .cpu import run
 
             run(args.output, args.check, args.verify_minima)
+        elif args.action == "bench-v2":
+            from .study.run import run
+
+            run(args.output, args.check, args.study, args.weights, args.server, args.device)
         elif args.action == "bench-llm":
             from .eval.run import run
 
