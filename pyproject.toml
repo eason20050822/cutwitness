@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cutwitness"
+version = "0.1.0"
+description = "Find and minimize counterexamples to tool-output compression."
+requires-python = ">=3.10"
+dependencies = ["pydantic>=2.9,<3", "tokenizers==0.23.3", "httpx>=0.27,<1"]
+license = {text = "MIT"}
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10", "ruff>=0.11,<1"]
+
+[project.scripts]
+cutwitness = "cutwitness.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["cutwitness*"]
+
+[tool.setuptools.package-data]
+cutwitness = ["*.gz", "freeze.json", "corpus/dev/*.json", "corpus/blind/*.json", "corpus/real_world/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

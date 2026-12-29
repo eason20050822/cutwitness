@@ -1,0 +1,6 @@
+CutWitness includes a losslessly compressed copy of Qwen/Qwen2.5-Coder-7B-Instruct
+tokenizer.json (Apache License 2.0, see LICENSE.tokenizer).
+https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct/blob/main/tokenizer.json
+SHA256 c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539
+No model weights or third-party CLI binaries are included.
+Reference filters are independent implementations. See docs/FILTERS.md.

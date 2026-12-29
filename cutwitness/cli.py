@@ -1,0 +1,312 @@
+"""Command line interface. Only a command explicitly passed on the CLI may execute."""
+
+import argparse
+import json
+import os
+import re
+import sys
+from collections import Counter
+from dataclasses import dataclass
+from html import escape
+from pathlib import Path
+
+import httpx
+
+from . import __version__
+from .filters import NAMES, Filter, SubprocessFilter, get_filter
+from .models import Pair, Side, View
+from .witness import Observation, observe
+from .witness.ddmin import Reduction, minimize, select
+
+EXIT_HELP = (
+    "Exit codes: 0 clean or warnings, 1 strict witness, 2 usage, 3 run/check error, 130 interrupt."
+)
+COLLISIONS = ("strict", "canonical")
+
+
+@dataclass(frozen=True)
+class Finding:
+    pair: Pair
+    obs: Observation
+    reduction: Reduction | None
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="cutwitness", description="Audit a tool-output compressor.", epilog=EXIT_HELP
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    commands = parser.add_subparsers(dest="action", required=True)
+    for command, summary in [
+        ("audit", "Compare paired inputs and fail on byte-identical conflicting evidence."),
+        ("shrink", "Replay the original pair and minimize it using the selected filter."),
+        ("bench-cpu", "Run the deterministic CPU benchmark without a model."),
+        ("bench-llm", "Run local Qwen inference or verify the recorded responses offline."),
+        ("export-demo", "Prepare the dataset for Pages and the single-file viewer."),
+    ]:
+        sub = commands.add_parser(command, help=summary, description=summary, epilog=EXIT_HELP)
+        if command in {"audit", "shrink"}:
+            choices = sub.add_mutually_exclusive_group(required=True)
+            choices.add_argument(
+                "--filter",
+                type=lambda s: s.replace("-", "_"),
+                choices=NAMES,
+                help="Built-in filter.",
+            )
+            choices.add_argument(
+                "--cmd",
+                help="Trusted executable and arguments. Raw UTF-8 stdin, no implicit shell.",
+            )
+            sub.add_argument(
+                "--timeout", default=5.0, type=float, help="Seconds per invocation (5)."
+            )
+            sub.add_argument(
+                "--export-ci",
+                type=Path,
+                metavar="DIR",
+                help="Minimize and save witness.json and test_cutwitness_regression.py. "
+                "The first strict case goes in DIR, additional cases in subdirectories.",
+            )
+            if command == "audit":
+                sub.add_argument(
+                    "--suite",
+                    default="all",
+                    choices=("all", "logs", "ci", "files", "jsonl", "real"),
+                    help="Default all includes real captures on the blind split only.",
+                )
+                sub.add_argument(
+                    "--split",
+                    choices=("dev", "blind"),
+                    default="blind",
+                    help="Synthetic split (default blind). Use dev before freezing filters.",
+                )
+                sub.add_argument("--pair", metavar="ID", help="Limit the suite to one pair ID.")
+                sub.add_argument("--shrink", action="store_true", help="Minimize each collision.")
+                sub.add_argument(
+                    "--report-html", type=Path, metavar="FILE", help="Offline HTML report."
+                )
+            else:
+                sub.add_argument(
+                    "--witness",
+                    required=True,
+                    type=Path,
+                    metavar="FILE",
+                    help="Input witness.json. Writes JSON to stdout unless --export-ci is set.",
+                )
+            continue
+        sub.add_argument(
+            "--check", action="store_true", help="Verify existing files without overwriting them."
+        )
+        if command.startswith("bench-"):
+            sub.add_argument(
+                "--output", type=Path, default=Path("benchmarks"), help="Benchmark directory."
+            )
+        if command == "bench-cpu":
+            sub.add_argument(
+                "--verify-minima", action="store_true", help="Recheck each single-row deletion."
+            )
+        if command == "bench-llm":
+            sub.add_argument("--pilot", action="store_true", help="Use development cases only.")
+            sub.add_argument("--model", help="Model alias used for chat completions.")
+            sub.add_argument("--base-url", help="Existing loopback OpenAI-compatible service URL.")
+            sub.add_argument("--weights", type=Path, help="Path to pinned Q4_K_M GGUF.")
+            sub.add_argument("--server", type=Path, help="Path to llama-server executable.")
+            sub.add_argument("--device", default="Vulkan0", help="llama.cpp device (none for CPU).")
+    return parser
+
+
+def _color(label: str, code: int, *, error: bool = False) -> str:
+    stream = sys.stderr if error else sys.stdout
+    if not stream.isatty() or "NO_COLOR" in os.environ:
+        return label
+    return f"\033[{code}m{label}\033[0m"
+
+
+def _pairs(args: argparse.Namespace) -> list[Pair]:
+    from .corpus.synthetic import pairs
+
+    selected = [] if args.suite == "real" else pairs(args.split)
+    if args.split == "blind" and args.suite in {"all", "real"}:
+        from .corpus.real_world import pairs as real_pairs
+
+        selected.extend(real_pairs())
+    result = [
+        p
+        for p in selected
+        if args.suite in ("all", p.suite) and (args.pair is None or p.id == args.pair)
+    ]
+    if not result:
+        raise ValueError("no matching pair in this split and suite")
+    return result
+
+
+def _summary(group: list[Finding]) -> str:
+    counts = Counter(row.obs.grade for row in group)
+    return (
+        f"{group[0].pair.split}  pairs={len(group)}  strict={counts['strict']}  "
+        f"canonical={counts['canonical']}  invariant_break={counts['invariant_break']}  "
+        f"clear={counts['clear']}"
+    )
+
+
+_STYLE = """
+:root{color-scheme:dark;font:15px/1.6 system-ui;background:#0f1217;color:#e4ebf5}
+body{margin:auto;max-width:1380px;padding:3vw}h1{letter-spacing:-.04em}
+details{border-top:1px solid #39404e;padding:10px 0}summary{cursor:pointer}
+code,pre{font:13px/1.55 ui-monospace,monospace}code{color:#b7c7db}
+section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+article{min-width:0}pre{background:#181f29;margin:6px 0;padding:10px;overflow:auto}
+mark{background:#663823;color:#ffeadb}b{color:#5ad5c2}.strict{color:#ff927d}
+.canonical,.invariant_break{color:#ebc276}
+@media(max-width:640px){section{grid-template-columns:1fr}code{overflow-wrap:anywhere}}
+"""
+
+
+def _column(pair: Pair, side: Side, view: View) -> str:
+    inputs = []
+    for i, (left, right) in enumerate(zip(pair.a, pair.b, strict=True), 1):
+        text = escape(left.text if side == "a" else right.text)
+        line = f"{i:4}  {text}"
+        inputs.append(f"<mark>{line}</mark>" if left.text != right.text else line)
+    raw = "\n".join(inputs)
+    stdout, stderr = (
+        escape(data.decode("utf-8", "backslashreplace")) for data in (view.stdout, view.stderr)
+    )
+    return (
+        f"<article>{side.upper()} · truth {pair.truth(side)}<pre>{raw}</pre>"
+        f"<code>stdout · {len(view.stdout)} B · exit {view.exit_code} · {view.elapsed_ms:.2f} ms</code>"
+        f"<pre>{stdout}</pre><code>stderr · {len(view.stderr)} B</code><pre>{stderr}</pre></article>"
+    )
+
+
+def _comparison(pair: Pair, obs: Observation) -> str:
+    return f"<section>{_column(pair, 'a', obs.a)}{_column(pair, 'b', obs.b)}</section>"
+
+
+def _report(path: Path, name: str, summaries: list[str], findings: list[Finding]) -> None:
+    html = [
+        '<!doctype html><html lang="en"><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        f"<title>CutWitness · {escape(name)}</title><style>{_STYLE}</style>"
+        f"<body><h1>CutWitness / {escape(name)}</h1>",
+        *(f"<p><code>{line}</code></p>" for line in summaries),
+        "<p>Strict compares stdout, stderr and exit code. Canonical ignores handles. "
+        "Invariant break flags view drift. This audit does not run a model.</p>",
+    ]
+    for row in findings:
+        p, obs, result = row.pair, row.obs, row.reduction
+        html.append(
+            f'<details><summary><b class="{obs.grade}">{obs.grade}</b> · '
+            f"{escape(p.id)} · {escape(p.question)}</summary>"
+        )
+        if result:
+            html.append(
+                f"<h3>ddmin · {len(p.a)} → {len(result.kept)} rows · "
+                f"{len(result.attempts)} attempts · {result.elapsed_ms:.2f} ms</h3>"
+            )
+            html.append(_comparison(select(p, result.kept), result.final))
+            html.append("<h3>Original</h3>")
+        html.append(_comparison(p, obs) + "</details>")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(html) + "</body></html>", encoding="utf-8")
+
+
+def _inspect(pair: Pair, adapter: Filter, shrink: bool) -> Finding:
+    obs = observe(pair, adapter)
+    result = minimize(pair, adapter, obs) if shrink and obs.grade in COLLISIONS else None
+    return Finding(pair, obs, result)
+
+
+def _audit(args: argparse.Namespace, adapter: Filter) -> int:
+    findings = [
+        _inspect(pair, adapter, args.shrink or args.export_ci is not None) for pair in _pairs(args)
+    ]
+    findings.sort(key=lambda r: (*COLLISIONS, "invariant_break", "clear").index(r.obs.grade))
+    summaries = [
+        _summary([r for r in findings if r.pair.split == split])
+        for split in dict.fromkeys(r.pair.split for r in findings)
+    ]
+    for i, row in enumerate(findings):
+        grade = row.obs.grade
+        if grade == "clear":
+            break
+        status = _color(grade, 31 if grade == "strict" else 33)
+        length = f"  {len(row.pair.a)} -> {len(row.reduction.kept)} rows" if row.reduction else ""
+        print(f"{status}  {row.pair.id}{length}")
+        if args.export_ci and row.reduction:
+            from .exporter import bundle, write
+
+            folder = args.export_ci
+            if i:
+                # Package each extra case so pytest can collect same-named test files.
+                slug = re.sub(r"[^a-zA-Z0-9_]", "_", row.pair.id)
+                folder = folder / f"cw_{i:03}_{slug}"
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "__init__.py").touch(exist_ok=True)
+            write(bundle(row.pair, adapter, row.obs, row.reduction), folder)
+    if args.report_html:
+        _report(args.report_html, adapter.name, summaries, findings)
+    print(_color(adapter.name, 36), *summaries, sep="\n")
+    return int(findings[0].obs.grade == "strict")
+
+
+def _shrink(args: argparse.Namespace, adapter: Filter) -> int:
+    from .exporter import bundle, write
+
+    raw = json.loads(args.witness.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict) or "pair" not in raw:
+        raise ValueError("missing pair in witness JSON")
+    pair = Pair.model_validate(raw["pair"])
+    row = _inspect(pair, adapter, True)
+    if row.reduction is None:
+        print(f"{adapter.name}: no collision on replay", file=sys.stderr)
+        return 0
+    data = bundle(pair, adapter, row.obs, row.reduction)
+    if args.export_ci:
+        write(data, args.export_ci)
+    else:
+        print(json.dumps(data, ensure_ascii=True))
+    print(f"{row.obs.grade}  {len(pair.a)} -> {len(row.reduction.kept)} rows", file=sys.stderr)
+    return int(row.obs.grade == "strict")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if args.action == "audit" and args.split == "dev" and args.suite == "real":
+        parser.error("--suite real cannot be used with --split dev")
+    try:
+        if args.action in ("audit", "shrink"):
+            adapter = (
+                SubprocessFilter(args.cmd, args.timeout)
+                if args.cmd is not None
+                else get_filter(args.filter)
+            )
+            return (_audit if args.action == "audit" else _shrink)(args, adapter)
+        if args.action == "bench-cpu":
+            from .cpu import run
+
+            run(args.output, args.check, args.verify_minima)
+        elif args.action == "bench-llm":
+            from .eval.run import run
+
+            run(
+                args.output,
+                args.check,
+                args.pilot,
+                args.model,
+                args.base_url,
+                args.weights,
+                args.server,
+                args.device,
+            )
+        else:
+            from .demo import run
+
+            run(args.check)
+        return 0
+    except KeyboardInterrupt:
+        return 130
+    except (ValueError, RuntimeError, OSError, httpx.HTTPError) as exc:
+        print(_color("error", 31, error=True), exc, file=sys.stderr)
+        return 3

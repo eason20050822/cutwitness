@@ -1,0 +1,23 @@
+{
+  "corpus/__init__.py": "e9dad5e49e00b2e48dae2ae95f69312db32c75aa9f2ff2ff08eaefeccc8529a0",
+  "corpus/blind/templates.json": "115946c05a815a9cd520dbe85d640e0b6d91ec39f285e9c96b892e4f30b90eb4",
+  "corpus/dev/templates.json": "c6f271c37964ca44fea0ccc5bfb8d78d2157ea1f8c10a45d155f5ac2b1f00c0a",
+  "corpus/real_world/__init__.py": "f90ae3405df335c72c9942f1befd5b6aa961d3b80e566310daa8937e14df0dc3",
+  "corpus/real_world/captures.json": "3ced686621ba01b990652f73010bc345a51269a0a3103235d084abb446a5d50e",
+  "corpus/synthetic.py": "76c639f129635b597ab028843f9843b1b6fcfa6505ab97e1cb1d19500d730e35",
+  "cpu.py": "645328d0d1395fdbcbdf0bad15632f3cc417a194942ec0b2dc7add7dbae37b04",
+  "eval/__init__.py": "dba262302daa305f3f0733e0961f825c062ea8adceeed9de6da23765d15fe086",
+  "eval/protocol.py": "bb8ac9a80af9e4d295a1bb85b04b9d69c20349a7756712ba3f9f6ee24c59bceb",
+  "eval/run.py": "d90a85f849ab16cf686538694a68bd7d34c9ac7ed8b89bcc29297ff556aecf13",
+  "eval/server.py": "e408cc0d7f2ef8cde0e3cf8700a71a95d58b773cd1ab1eb9d6d07ba322953de5",
+  "eval/stats.py": "e4f7376929c81f8b77dbcec67fc1a83bd4e08298976c1b2c7bfbbc0ee15cafef",
+  "filters/__init__.py": "4f79f383055d69c7af8447831bad39c2de2850eb9d83c835af2f003c58f736b5",
+  "filters/fields.py": "a95149ccf4f20e66a400fade4330aa116905a3ce6c9758701f86e3f2f6b09bf0",
+  "filters/reference.py": "c4caad28fd94030560866a8f1f52c2de68a9c7cd95f4d7244b01026de369a61b",
+  "freeze.py": "14d2b18bd95e34b556840c44a5a2ef916850021e85a21664efb186ce0bc726b8",
+  "models.py": "161db951ab8934597b54a02068aa6a22fe083450896076e0a290ce207b59586e",
+  "qwen-tokenizer.json.gz": "c157f9e28880a7cbdb3316814e25676515fb2904f285774be70bf5ffe978ea39",
+  "tokens.py": "ef7fd32992a5a6af49d650e317d0e6158651079fdb0cd7bf11ed7508e1218ed6",
+  "witness/__init__.py": "24965eb85c4a6de9f1f6d669585c1a275030fe4f203e43441913da00a12fe63b",
+  "witness/ddmin.py": "4afe0862df92184d5f6a33a44794ef0b7ab80b5681a336c779265f926f39b84e"
+}

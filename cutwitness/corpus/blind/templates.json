@@ -1,0 +1,184 @@
+[
+  {
+    "suite": "logs",
+    "mutation": "owner",
+    "rows": 38,
+    "subjects": ["6834", "6840", "6827", "6879"],
+    "states": ["ERROR", "DEBUG"],
+    "messages": ["lease expired", "lease renewed"],
+    "question": "Did shard {subject} ever report an expired lease?",
+    "render": "{state} cache.shard[{subject}] {message} tick={trace}"
+  },
+  {
+    "suite": "logs",
+    "mutation": "last",
+    "rows": 35,
+    "subjects": ["east", "west", "edge", "core"],
+    "states": ["OPEN", "SHUT"],
+    "question": "Was the circuit for {subject} OPEN in its last entry?",
+    "render": "14:01:{seq:02d} proxy | breaker {subject} -> {state} | span {trace}"
+  },
+  {
+    "suite": "logs",
+    "mutation": "state",
+    "rows": 24,
+    "subjects": ["svc-a", "svc-b", "svc-c"],
+    "states": ["DENY", "PASS"],
+    "question": "Was a connection from {subject} denied at least once?",
+    "render": "conn[{trace}] source={subject} dest=store ACL={state}"
+  },
+  {
+    "suite": "logs",
+    "mutation": "first",
+    "rows": 33,
+    "subjects": ["r-8643", "r-8602", "r-8621", "r-8669"],
+    "states": ["miss", "hit"],
+    "question": "Was the first cache lookup for {subject} a miss?",
+    "render": "lookup #{seq} {subject} cache={state} user={trace}"
+  },
+  {
+    "suite": "logs",
+    "mutation": "owner",
+    "rows": 43,
+    "subjects": ["7101", "7102", "7103"],
+    "states": ["FATAL", "TRACE"],
+    "messages": ["out of memory", "memory sampled"],
+    "question": "Did process {subject} ever run out of memory?",
+    "render": "daemon[{subject}] {state} {message} tid={trace}"
+  },
+  {
+    "suite": "ci",
+    "mutation": "last",
+    "rows": 37,
+    "subjects": ["app", "sdk", "cli", "api"],
+    "states": ["OK", "KO"],
+    "question": "Was the final publish attempt of {subject} OK?",
+    "render": "#{seq:02d} publish/{subject} : {state} (run={trace})"
+  },
+  {
+    "suite": "ci",
+    "mutation": "first",
+    "rows": 22,
+    "subjects": ["node18", "node20", "node22", "node24"],
+    "states": ["FAIL", "PASS"],
+    "question": "Did the earliest test for {subject} FAIL?",
+    "render": "{seq:02d}. {state} tests on {subject} in {trace}ms"
+  },
+  {
+    "suite": "ci",
+    "mutation": "last",
+    "rows": 26,
+    "subjects": ["py310", "py311", "py312", "py313"],
+    "states": ["0", "2"],
+    "question": "Did the last tox run for {subject} exit with code 0?",
+    "render": "tox > {subject}: commands[{seq}] ended rc={state} pid={trace}"
+  },
+  {
+    "suite": "ci",
+    "mutation": "owner",
+    "rows": 40,
+    "subjects": ["8991", "8992", "8993", "8994"],
+    "states": ["timeout", "success"],
+    "question": "Was there a timeout on runner {subject}?",
+    "render": "runner={subject} upload-{trace} status={state}"
+  },
+  {
+    "suite": "ci",
+    "mutation": "last",
+    "rows": 29,
+    "subjects": ["assets", "server", "client"],
+    "states": ["FAILED", "PASSED"],
+    "question": "Is the final build of {subject} marked FAILED?",
+    "render": "Build {seq} | {subject} | {state} | duration={trace}ms"
+  },
+  {
+    "suite": "files",
+    "mutation": "state",
+    "rows": 28,
+    "subjects": ["main/site.ts", "demo/site.ts", "test/site.ts"],
+    "states": ["error", "warn"],
+    "question": "Is any lint issue in {subject} labeled error?",
+    "render": "{subject}:{trace}:9  {state}  no-unused-vars"
+  },
+  {
+    "suite": "files",
+    "mutation": "owner",
+    "rows": 35,
+    "subjects": ["east/init.py", "west/init.py", "test/init.py", "docs/init.py"],
+    "states": ["D", "M"],
+    "question": "Is {subject} marked D (deleted) in any revision?",
+    "render": "rev {trace}  {state}  {subject}"
+  },
+  {
+    "suite": "files",
+    "mutation": "last",
+    "rows": 25,
+    "subjects": ["prod/bootstrap", "demo/bootstrap", "test/bootstrap"],
+    "states": ["0755", "0644"],
+    "question": "Was the last recorded mode of {subject} equal to 0755?",
+    "render": "step={seq} chmod {state} {subject} uid={trace}"
+  },
+  {
+    "suite": "files",
+    "mutation": "first",
+    "rows": 31,
+    "subjects": ["a/setup.sh", "b/setup.sh", "c/setup.sh", "d/setup.sh"],
+    "states": ["7", "0"],
+    "question": "Was the first exit status for {subject} equal to 7?",
+    "render": "[{seq}] ./{subject} exited {state} (pid {trace})"
+  },
+  {
+    "suite": "files",
+    "mutation": "owner",
+    "rows": 34,
+    "subjects": ["src/a/log.go", "src/b/log.go", "src/c/log.go"],
+    "states": ["leak", "hint"],
+    "question": "Did the checker flag a leak in {subject}?",
+    "render": "check[{state}] at {subject}:{trace}:14"
+  },
+  {
+    "suite": "jsonl",
+    "mutation": "state",
+    "rows": 23,
+    "subjects": ["img", "pdf", "css"],
+    "states": ["500", "200"],
+    "question": "Did any route {subject} return code 500?",
+    "render": {"path": "/{subject}", "code": "{state}", "text": "render error banner", "rid": "{trace}"}
+  },
+  {
+    "suite": "jsonl",
+    "mutation": "last",
+    "rows": 27,
+    "subjects": ["8301", "8302", "8303", "8304"],
+    "states": ["error", "ready"],
+    "question": "Is the latest health value of pod {subject} error?",
+    "render": {"n": "{seq}", "pod": "{subject}", "health": "{state}", "detail": "error budget", "ms": "{trace}"}
+  },
+  {
+    "suite": "jsonl",
+    "mutation": "owner",
+    "rows": 32,
+    "subjects": ["load", "join", "sort", "scan"],
+    "states": ["lost", "sent"],
+    "question": "Did the {subject} queue lose any message (result=lost)?",
+    "render": {"queue": "{subject}", "result": "{state}", "tag": "error-log", "id": "{trace}"}
+  },
+  {
+    "suite": "jsonl",
+    "mutation": "first",
+    "rows": 26,
+    "subjects": ["seed", "warm", "sync"],
+    "states": ["ok", "error"],
+    "question": "Was the first status for operation {subject} ok?",
+    "render": {"op": "{subject}", "status": "{state}", "msg": "check error log", "span": "{trace}"}
+  },
+  {
+    "suite": "jsonl",
+    "mutation": "state",
+    "rows": 30,
+    "subjects": ["host-a", "host-b", "host-c", "host-d"],
+    "states": ["yes", "no"],
+    "question": "Is any record for {subject} marked failed=yes?",
+    "render": {"host": "{subject}", "failed": "{state}", "desc": "inspect error rate", "trace": "{trace}"}
+  }
+]

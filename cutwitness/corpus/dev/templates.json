@@ -1,0 +1,93 @@
+[
+  {
+    "suite": "logs",
+    "mutation": "owner",
+    "rows": 41,
+    "subjects": ["1002", "1001", "1003"],
+    "states": ["ERROR", "WARN"],
+    "messages": ["timeout", "queue slow"],
+    "question": "Did worker={subject} ever emit ERROR?",
+    "render": "{state} worker={subject} {message}{trace_suffix}"
+  },
+  {
+    "suite": "logs",
+    "mutation": "state",
+    "rows": 32,
+    "subjects": ["4072", "4075", "4079", "4081"],
+    "states": ["503", "200"],
+    "question": "Did any request to instance={subject} return HTTP 503?",
+    "render": "10:30:{seq:02d} GET /health instance={subject} HTTP/{state} trace={trace}"
+  },
+  {
+    "suite": "logs",
+    "mutation": "owner",
+    "rows": 36,
+    "subjects": ["8271", "8272", "8273", "8274"],
+    "states": ["REJECT", "ACCEPT"],
+    "question": "Was request_id={subject} ever rejected?",
+    "render": "[auth] tenant=blue request_id={subject} decision={state} span={trace}"
+  },
+  {
+    "suite": "ci",
+    "mutation": "last",
+    "rows": 34,
+    "subjects": ["lint", "test", "pack", "docs"],
+    "states": ["PASS", "FAIL"],
+    "question": "Was the last recorded result for job={subject} PASS?",
+    "render": "[run {seq:02d}] job={subject} result={state} runner={trace}"
+  },
+  {
+    "suite": "ci",
+    "mutation": "first",
+    "rows": 28,
+    "subjects": ["api", "web", "cli", "sdk"],
+    "states": ["failed", "passed"],
+    "question": "Did the first attempt for stage={subject} fail?",
+    "render": "08:12:{seq:02d} stage={subject} {state} on host-{trace}"
+  },
+  {
+    "suite": "ci",
+    "mutation": "last",
+    "rows": 31,
+    "subjects": ["linux", "macos", "win32"],
+    "states": ["1", "0"],
+    "question": "Was the last exit code of build[{subject}] equal to 1?",
+    "render": "build[{subject}] #{seq} exit={state} artifact={trace}"
+  },
+  {
+    "suite": "files",
+    "mutation": "owner",
+    "rows": 39,
+    "subjects": ["api/core.py", "lib/core.py", "bin/core.py", "web/core.py"],
+    "states": ["E201", "W291"],
+    "question": "Is there any E201 diagnostic in {subject}?",
+    "render": "{subject}:{trace}:7: {state}"
+  },
+  {
+    "suite": "files",
+    "mutation": "state",
+    "rows": 30,
+    "subjects": ["old/run.sh", "new/run.sh", "tmp/run.sh"],
+    "states": ["100755", "100644"],
+    "question": "Does {subject} occur in any diff with new mode 100755?",
+    "render": "diff {trace}  {subject}  new mode {state}"
+  },
+  {
+    "suite": "jsonl",
+    "mutation": "state",
+    "rows": 32,
+    "subjects": ["index", "merge", "clean"],
+    "states": ["fail", "okay"],
+    "question": "Did task {subject} record status fail at least once?",
+    "render": {"task": "{subject}", "status": "{state}", "note": "error page audit", "id": "{trace}"}
+  },
+  {
+    "suite": "jsonl",
+    "mutation": "last",
+    "rows": 29,
+    "subjects": ["red", "tan", "sky"],
+    "states": ["down", "live"],
+    "question": "Is the last recorded state of service {subject} down?",
+    "render": {"seq": "{seq}", "service": "{subject}", "state": "{state}", "note": "error counter reset", "trace": "{trace}"}
+  }
+]
