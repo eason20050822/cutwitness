@@ -11,6 +11,14 @@ from ..witness.ddmin import Reduction, select
 
 
 def filter_spec(adapter: Filter, command_version: str | None) -> dict:
+    from ..synthesis import Patched
+
+    if isinstance(adapter, Patched):
+        return dict(
+            name=adapter.name,
+            base=filter_spec(adapter.base, command_version),
+            patch=adapter.patch.model_dump(mode="json"),
+        )
     if isinstance(adapter, SubprocessFilter):
         # Never execute arbitrary --version commands while collecting evidence.
         return dict(
@@ -104,6 +112,18 @@ def pytest_source(data: dict) -> str:
         for side in ("a", "b")
     }
     runner = _COMMAND if spec["name"] == "subprocess" else _BUILTIN
+    if "patch" in spec:
+        runner = """# Review the command before use.
+from cutwitness.filters import get_filter, SubprocessFilter
+from cutwitness.synthesis import Patched, PreservationPatch
+
+
+def view(text):
+    b = FILTER["base"]
+    adapter = (SubprocessFilter(b["command"], b["timeout"])
+               if b["name"] == "subprocess" else get_filter(b["name"], b["budget"]))
+    return Patched(adapter, PreservationPatch.model_validate(FILTER["patch"])).run(text, QUESTION).visible()
+"""
     assertion = "left != right"
     if example["grade"] == "canonical":
         runner += _CANONICAL

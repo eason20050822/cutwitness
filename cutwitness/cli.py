@@ -16,6 +16,7 @@ from . import __version__
 from .ci import Case, publish
 from .filters import NAMES, Filter, SubprocessFilter, get_filter
 from .models import Pair, Side, View
+from .synthesis import NAME, Patched, PreservationPatch, frozen
 from .witness import Observation, observe
 from .witness.ddmin import Reduction, minimize, select
 
@@ -42,18 +43,28 @@ def _parser() -> argparse.ArgumentParser:
         ("audit", "Compare paired inputs and fail on byte-identical conflicting evidence."),
         ("check-pair", "Compare two UTF-8 logs without a template or assumed truth labels."),
         ("shrink", "Replay the original pair and minimize it using the selected filter."),
+        ("synthesize", "Repair a compressor using dev cases or private witnesses."),
+        ("gate", "Inspect fold markers and the selected raw lines without a model."),
+        ("bench-v3", "Measure the frozen repair and selective recovery, or replay offline."),
         ("bench-cpu", "Run the deterministic CPU benchmark without a model."),
         ("bench-llm", "Run local Qwen inference or verify the recorded responses offline."),
         ("bench-v2", "Run or verify evidence-first and paired host readback studies."),
         ("export-demo", "Prepare the dataset for Pages and the single-file viewer."),
     ]:
         sub = commands.add_parser(command, help=summary, description=summary, epilog=EXIT_HELP)
-        if command in {"audit", "shrink", "check-pair"}:
+        if command == "gate":
+            from .synthesis.gate import ARMS
+
+            sub.add_argument("--filter", choices=ARMS, default="rtk_log_ref")
+            sub.add_argument("--input", type=Path, required=True, help="UTF-8 raw log")
+            sub.add_argument("--question", required=True)
+            continue
+        if command in {"audit", "shrink", "check-pair", "synthesize"}:
             choices = sub.add_mutually_exclusive_group(required=True)
             choices.add_argument(
                 "--filter",
                 type=lambda s: s.replace("-", "_"),
-                choices=NAMES,
+                choices=NAMES if command == "synthesize" else (*NAMES, NAME),
                 help="Built-in filter.",
             )
             choices.add_argument(
@@ -67,6 +78,38 @@ def _parser() -> argparse.ArgumentParser:
             )
             sub.add_argument(
                 "--timeout", default=5.0, type=float, help="Seconds per invocation (5)."
+            )
+            if command == "synthesize":
+                source = sub.add_mutually_exclusive_group()
+                source.add_argument("--split", choices=["dev"], help="Development only (default).")
+                source.add_argument(
+                    "--witness",
+                    action="append",
+                    type=Path,
+                    default=[],
+                    help="Private witness.json, repeatable. Replaces dev.",
+                )
+                sub.add_argument(
+                    "--limit",
+                    type=int,
+                    default=64,
+                    help="Hard patch increment per view (default 64).",
+                )
+                sub.add_argument(
+                    "--max-extra-tokens",
+                    type=float,
+                    default=64,
+                    help="Mean increment budget for choosing a frontier point.",
+                )
+                sub.add_argument(
+                    "--output",
+                    type=Path,
+                    required=True,
+                    help="Fresh directory for patch, curve and tests.",
+                )
+                continue
+            sub.add_argument(
+                "--patch", type=Path, help="Apply a synthesized patch.json to the specified base."
             )
             sub.add_argument(
                 "--export-ci",
@@ -144,7 +187,9 @@ def _parser() -> argparse.ArgumentParser:
             sub.add_argument("--pilot", action="store_true", help="Use development cases only.")
             sub.add_argument("--model", help="Model alias used for chat completions.")
             sub.add_argument("--base-url", help="Existing loopback OpenAI-compatible service URL.")
-        if command in ("bench-llm", "bench-v2"):
+        if command == "bench-v3":
+            sub.add_argument("--study", choices=("all", "cpu", "llm"), default="all")
+        if command in ("bench-llm", "bench-v2", "bench-v3"):
             sub.add_argument("--weights", type=Path, help="Path to pinned Q4_K_M GGUF.")
             sub.add_argument("--server", type=Path, help="Path to llama-server executable.")
             sub.add_argument("--device", default="Vulkan0", help="llama.cpp device (none for CPU).")
@@ -384,22 +429,53 @@ def main(argv: list[str] | None = None) -> int:
         outputs = {p.resolve() for p in targets}
         if inputs & outputs or len(outputs) != len(targets):
             parser.error("provide distinct report paths that do not overwrite the logs")
-    if args.action in ("audit", "shrink", "check-pair") and args.filter_version is not None:
+    if (
+        args.action in ("audit", "shrink", "check-pair", "synthesize")
+        and args.filter_version is not None
+    ):
         if args.cmd is None or not args.filter_version.strip():
             parser.error("--filter-version requires --cmd and a nonempty revision")
     try:
-        if args.action in ("audit", "shrink", "check-pair"):
+        if args.action in ("audit", "shrink", "check-pair", "synthesize"):
             adapter = (
                 SubprocessFilter(args.cmd, args.timeout)
                 if args.cmd is not None
+                else frozen()
+                if args.filter == NAME
                 else get_filter(args.filter)
             )
+            if args.action == "synthesize":
+                from .synthesis.export import run
+
+                return run(args, adapter)
+            if args.patch:
+                if args.filter == NAME:
+                    parser.error("select the unpatched base when passing --patch")
+                adapter = Patched(adapter, PreservationPatch.load(args.patch))
             entry = {"audit": _audit, "check-pair": _check_pair, "shrink": _shrink}
             return entry[args.action](args, adapter)
-        if args.action == "bench-cpu":
+        if args.action == "gate":
+            from dataclasses import asdict
+
+            from .synthesis.gate import gate
+            from .tokens import count
+
+            if not args.question.strip():
+                parser.error("provide a nonempty public question")
+            result = gate(args.input.read_bytes().decode("utf-8"), args.question, args.filter)
+            print(
+                json.dumps(
+                    dict(**asdict(result), read_tokens=count(result.extra)), ensure_ascii=True
+                )
+            )
+        elif args.action == "bench-cpu":
             from .cpu import run
 
             run(args.output, args.check, args.verify_minima)
+        elif args.action == "bench-v3":
+            from .study_v3.run import run
+
+            run(args.output, args.check, args.study, args.weights, args.server, args.device)
         elif args.action == "bench-v2":
             from .study.run import run
 

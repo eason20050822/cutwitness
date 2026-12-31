@@ -1,0 +1,13 @@
+{
+  "schema_id": "cutwitness/preservation-v1",
+  "base": "rtk_log_ref",
+  "rules": [
+    "state",
+    "exit",
+    "result",
+    "@verdict",
+    "request_id",
+    "@path"
+  ],
+  "limit": 64
+}

@@ -20,7 +20,7 @@ cutwitness = "cutwitness.cli:main"
 include = ["cutwitness*"]
 
 [tool.setuptools.package-data]
-cutwitness = ["*.gz", "freeze.json", "corpus/dev/*.json", "corpus/blind/*.json", "corpus/real_world/*.json"]
+cutwitness = ["*.gz", "freeze.json", "synthesis/*.json", "corpus/dev/*.json", "corpus/blind/*.json", "corpus/real_world/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
