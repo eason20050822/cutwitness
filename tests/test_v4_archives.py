@@ -15,6 +15,7 @@ from cutwitness.tokens import count
 ROOT = Path(__file__).parents[1] / "benchmarks"
 FREEZE = "8f102cb84588c8ed2b953d82f01d9dfced5464a5"
 DIGESTS = {
+    "v4_llm.json": "dc0ffbd47b1879a3a261628575dca0d935238aee7466ba916c0ad1cadcd83d67",
     "v4_historical_cpu.json": "fb0d3bd02d1861df04dfd44c73e6316aaf44ba96b9616f4f758c74a1d6b0f58c",
     "real_blind_v4.json": "926107a2c350fc88b830fa1aee928082c468aeb56e2e699c637b493a19907665",
     "v4_cpu.json": "a64353c12b2c51699b39f34f58de1cefebe12ae1edd6fed4c34e27eab7395f7d",
