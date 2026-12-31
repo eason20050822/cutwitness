@@ -13,7 +13,8 @@ const examples = {
     body: `import sys
 
 rows = sys.stdin.buffer.read().splitlines()
-print(sum(b"ERROR" in row for row in rows))`,
+count = sum(b"ERROR" in row for row in rows)
+sys.stdout.buffer.write(str(count).encode() + b"\\n")`,
     command: 'python filter.py',
     build: '',
   },
@@ -62,6 +63,7 @@ python -m pip install -e ".[dev]"`
 const verify = `cutwitness bench-cpu --check --verify-minima
 cutwitness bench-llm --check
 cutwitness bench-v2 --check
+cutwitness bench-v3 --check
 cutwitness export-demo --check`
 const ownLogs = `cutwitness check-pair --a examples/worker-a.log --b examples/worker-b.log --question "Did worker=1002 ever emit ERROR?" --filter rtk_log_ref --shrink --export-ci artifacts/worker --report-html artifacts/worker/report.html --junit-xml artifacts/pair.xml --github-annotations`
 const externalLogs = `cutwitness check-pair --a before.log --b after.log --stderr-a before.err --stderr-b after.err --exit-a 0 --exit-b 0 --question "Did the retry fail?" --cmd "python filter.py" --shrink --export-ci artifacts/retry`
@@ -182,6 +184,17 @@ export default function Guide() {
           <p>换成自己的 UTF-8 文件和外部程序。原始 stderr、退出码单独保留，任一不同都能区分两侧。缩减只保证原文仍有差异，业务真值需人工核对。</p>
           <Snippet title="check-pair 外部命令" code={externalLogs} />
           <p>--export-ci 同时保存原文、缩减轨迹、pytest 和离线报告。日志可能含敏感字段，分享前先脱敏。</p>
+        </section>
+        <section>
+          <h2><Terminal size={17} />合成保留规则</h2>
+          <p>从开发集拟合，或传入自己的 witness.json。预算单位为每条可见输出平均新增的 Qwen token。未修完返回 1，已修样本的回归测试和剩余清单会照常写出。</p>
+          <Snippet title="synthesize" code={'cutwitness synthesize --filter rtk_log_ref --split dev --max-extra-tokens 15 --output repair\ncutwitness audit --filter rtk_log_ref --patch repair/patch.json --split dev\npython -m pytest -q repair'} />
+          <Snippet title="自带反例" code="cutwitness synthesize --filter rtk_log_ref --witness artifacts/worker/witness.json --output local-repair" />
+          <p>多个反例重复传 --witness。外部命令需要显式传 --cmd，配置不携带可执行命令。分享前请检查导出目录中的原始日志与命令。</p>
+          <Snippet title="apply" code={'cutwitness apply --filter rtk_log_ref --patch local-repair/patch.json --input examples/worker-b.log --question "Did worker=1002 ever emit ERROR?"'} />
+          <p>省略 --input 即从 stdin 读。apply 只输出过滤结果，透传过滤器的 stderr 和退出码。</p>
+          <Snippet title="gate" code={'cutwitness gate --filter rtk_log_ref --input examples/worker-b.log --question "Did worker=1002 ever emit ERROR?"'} />
+          <p>查看 [H] / [L]、命中的原文行和补读 token。行号从 0 开始。该命令不调用模型。</p>
         </section>
         <section>
           <h2><CircleAlert size={17} />退出码</h2>

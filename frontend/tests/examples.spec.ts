@@ -14,14 +14,18 @@ if (process.env.CW_COMPILE_EXAMPLES && !process.env.CW_SITE) {
     }
     await page.locator('nav a[href="#/cli"]').click()
     for (const [key, file, command] of [
-      ['Python','filter.py',['python3','filter.py']],
+      ['Python','filter.py',[process.platform==='win32'?'python':'python3','filter.py']],
       ['TypeScript','filter.ts',['node','--experimental-strip-types','filter.ts']],
-      ['Rust','filter.rs',['./filter']],
+      ['Rust','filter.rs',[info.outputPath(process.platform==='win32'?'filter.exe':'filter')]],
     ] as const) {
       await page.getByRole('button',{name:key,exact:true}).click()
       const code = page.locator('.cg-snippet').filter({has: page.getByText(file,{exact:true})})
       await writeFile(info.outputPath(file), await code.locator('code').innerText())
-      if (key === 'Rust') execFileSync('rustc',[file],{cwd:info.outputDir})
+      if (key === 'Rust') {
+        const native = process.env.CW_RUST_NATIVE
+        const flags = native ? ['-L','native='+native] : []
+        execFileSync('rustc',['--edition=2021',...flags,file],{cwd:info.outputDir})
+      }
       for (const input of inputs) {
         const text = execFileSync(command[0], command.slice(1), {cwd:info.outputDir,input,encoding:'utf8'})
         expect(text, key + ' stdout must contain the count and one LF').toBe('40\n')

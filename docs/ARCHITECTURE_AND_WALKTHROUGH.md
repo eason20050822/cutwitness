@@ -84,7 +84,7 @@ CPU 直接检验“答案变了，观测还能否区分”。7B 路径用独立�
 
 `test_cutwitness_regression.py` 内嵌最小输入、预期真值和捕获值，运行时重新调用过滤器，严格用例断言 `left != right`，规范化用例断言归一后不同。旧版本应当失败。修复后通过只说明这对观测可区分，追加随机串也能骗过严格断言。仍需审查可见证据并查看下游表现。内置测试要求安装 CutWitness，外部测试要求可执行文件和相同工作目录。
 
-## 6. 冻结、隔离与 token 账本
+## 6. v1 冻结、隔离与 token 账本
 
 - **冻结**　[协议](PROTOCOL.md) 与 `v1-filter-freeze` 固定语料、规则、分词器、题目抽样和判分。[摘要清单](../cutwitness/freeze.py) 在运行和复核前检查核心源文件。摘要能查出版本漂移，无法单独证明人从未看过盲集。
 - **抽样**　[调度器](../cutwitness/eval/protocol.py) 用种子 20261230 排序后抽样，每模板各取一对翻转与不变，五组共用样本，独立打散两侧及全局执行顺序。开发预跑取前 5 个模板，共 100 次首答。盲测 20 个模板 × 2 对 × 2 侧 × 5 组，共 400 次首答。二者分别归档。
@@ -94,5 +94,16 @@ CPU 直接检验“答案变了，观测还能否区分”。7B 路径用独立�
 - **判分与推断**　只接受 YES 或 NO，允许大小写、首尾空白和末尾句点。首答请求补读计为尚未答对。两侧均在预算内答对才算一对通过。[统计器](../cutwitness/eval/stats.py) 按模板聚类，在两策略间对齐模板，计算各模板相对 `head_tail` 的差，再对 20 个差值有放回重采 5000 次。主比较为 `field_aware_v1`，仅当差值的百分位区间下界大于零才报告提升。
 - **延迟**　进程启动耗时单列。每轮实验只将全局第一条推理标为冷请求，后续为热请求。题级计时从生成视图开始，包括可能发生的补读。热请求 P95 在每组内取升序排列后的第 `ceil(0.95 × n)` 项，序号从 1 开始。
 - **复核**　`cutwitness bench-cpu --check --verify-minima` 重跑并比较剔除耗时的记录和缩减路径。`cutwitness bench-llm --check` 离线重建题序、提示词、补读、判分和统计，核对模型与分词器元数据。它验证归档自洽，无法证明另一次推理会逐字复现。
+
+## 7. 从碰撞到补丁
+
+沿用开头的 worker 示例，`check-pair --export-ci` 先把两份输入固定下来。`synthesize --witness` 读取原文，不信任文件里写的过滤命令、成绩和缩减结果。它用调用者显式指定的过滤器重新观测，检查两次运行是否一致，再提取最小反例。入口位于 [engine.py](../cutwitness/synthesis/engine.py)。
+
+1. [features.py](../cutwitness/synthesis/features.py) 将两行拆成字段多重集。这组最小例的差异键是 `worker`，规则里没有 1002。
+2. [Patched.run](../cutwitness/synthesis/__init__.py) 在原过滤器输出后追加同一行的主体与状态。问题点名 1002，A 侧只追加 WARN，B 侧还追加 ERROR。重新分词检查拼接后的增量，过滤器的 stderr 和状态码保持原样。
+3. 合成器复测整条日志和缩减例，再比较修复成本。`patch.json` 可以由 `apply` 直接加载。`cases.json` 与 pytest 守住已修样本，未修样本在 `pareto.json` 的 `selected.unresolved`。私有日志的修复只保证观测分开。
+4. [gate.py](../cutwitness/synthesis/gate.py) 是独立路径。它从原基座重建折叠分组。A 的 ERROR 同质，B 的 ERROR 里有一个不同的 worker。只有 B 需要补回 `ERROR worker=1002 timeout`。正式研究分别测两条路径，没有把自动规则与门控堆在同一策略里。
+
+[Study v3](PROTOCOL_V3.md) 复用 [v2 的宿主对照](../cutwitness/study/protocol.py)，在 [protocol.py](../cutwitness/study_v3/protocol.py) 为同题生成独立请求，在 [stats.py](../cutwitness/study_v3/stats.py) 按 ID 对齐。CPU 观察到不同输出和 7B 成对答对，是需要分别检验的两个终点。
 
 参见[过滤器实现边界](FILTERS.md)、[三天研读与复现实验](STUDY_PLAN_3DAYS.md)和[技术问答](INTERVIEW_PLAYBOOK.md)。

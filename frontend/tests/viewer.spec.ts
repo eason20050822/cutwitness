@@ -173,11 +173,78 @@ for (const mode of ['site', 'offline']) {
       await expect(page.locator('.verdict.strict')).toBeVisible()
     })
 
+    test('CEGIS minima, frontier choices, patch download and held-out failures', async ({page})=>{
+      await visit(page,'synthesis')
+      await expect(page.locator('.v3-rounds button')).toHaveCount(8)
+      await expect(page.locator('.v3-diff mark')).toHaveText(['down','live'])
+      await page.getByRole('button',{name:'第 5 轮 request_id'}).click()
+      await expect(page.locator('.v3-change')).toContainText('request_id')
+      const budget=page.getByLabel('前沿预算点')
+      await expect(budget).toHaveAttribute('max','26')
+      for(const idx of [0,26]){
+        await budget.fill(String(idx))
+        await expect(page.locator('.v3-picked')).toContainText(idx?'0/60':'49/60')
+        const saved=page.waitForEvent('download')
+        await page.getByText('下载配置').click()
+        const patch=JSON.parse(await readFile(await (await saved).path(),'utf8'))
+        expect(patch.rules).toHaveLength(idx?6:0)
+        expect(patch.base).toBe('rtk_log_ref')
+        expect(patch.limit).toBe(64)
+        if(idx) expect(patch).toEqual(JSON.parse(await readFile('../cutwitness/synthesis/cegis_auto_v1.json','utf8')))
+      }
+      await page.getByText('CPU 泛化',{exact:true}).click()
+      await expect(page.locator('[data-cpu=cegis_auto_v1]')).toContainText('54/120')
+      await page.locator('a[href="#/synthesis/cpu/real"]').click()
+      await expect(page.locator('[data-cpu=cegis_auto_v1]')).toContainText('23/24')
+      await page.getByLabel('筛选补丁效果').selectOption('fixed')
+      await expect(page.getByLabel('查看复验样本')).toHaveValue('real-git-1')
+      await page.getByLabel('筛选补丁效果').selectOption('failed')
+      await expect(page.getByLabel('查看复验样本').locator('option')).toHaveCount(23)
+      await page.getByText('回看原始 RTK 输出和缩减过程',{exact:false}).click()
+      await expect(page.locator('.verdict.strict')).toBeVisible()
+    })
+
+    test('v3 cost waterfall, negative net, raw turns and shared pair link',async ({page})=>{
+      await visit(page,'lab')
+      await page.getByText('v3 · 选择性补读').click()
+      await expect(page.locator('.v3-falls')).toContainText('29,949')
+      await expect(page.locator('.v3-balance').last()).toContainText('9,983')
+      await page.getByLabel('瀑布图指标').selectOption('output')
+      await expect(page.locator('.v3-falls')).toContainText('128')
+      await page.getByLabel('补读基座').selectOption('head_tail')
+      await expect(page.locator('.v3-balance').last()).toContainText('单价无定义')
+      await page.getByLabel('门控结果').selectOption('loss')
+      await expect(page.getByLabel('7B 配对样本').locator('option')).toHaveCount(4)
+      await page.getByLabel('补读基座').selectOption('rtk_log_ref')
+      await page.getByLabel('7B 配对样本').selectOption('b01-f5~rtk_log_ref')
+      await page.getByText('此组链接').click()
+      await page.reload()
+      await expect(page.getByLabel('补读基座')).toHaveValue('rtk_log_ref')
+      await expect(page.getByLabel('7B 配对样本')).toHaveValue('b01-f5~rtk_log_ref')
+      await expect(page.locator('.v3-side').first()).toContainText('lease expired')
+      const raw=page.locator('.v3-side').first().locator('details').last()
+      await raw.locator('summary').click()
+      const records=JSON.parse(await raw.locator('pre').innerText())
+      expect(records.map((r:{policy:string})=>r.policy)).toEqual(['host','gate','auto'])
+      expect(records[1].read_tokens).toBeLessThanOrEqual(96)
+      await page.locator('a[href="#/synthesis/recovery/real"]').click()
+      await expect(page.locator('.v3-deck')).toContainText('132 → 55')
+      await expect(page.locator('.v3-balance').first()).toContainText('44/72')
+      await expect(page.locator('.v3-balance').last()).toContainText('20/72')
+    })
+
     test('375px layout fits every route including raw JSON', async ({page}) => {
       await page.setViewportSize({width:375,height:812})
-      for (const slug of ['matrix','lab','cli','scope']) {
+      for (const slug of ['matrix','lab','cli','synthesis','scope']) {
         await visit(page,slug)
         await expect(page.locator('nav [aria-current=page]')).toHaveAttribute('href','#/'+slug)
+        if(slug==='synthesis'){
+          for(const tab of ['cpu','recovery']){
+            await page.locator('.v3-head a[href="#/synthesis/'+tab+'"]').click()
+            if(tab==='recovery') await page.locator('.v3-side details summary').last().click()
+            expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(375)
+          }
+        }
         if (slug === 'lab') {
           await page.locator('.lab-entry > summary').first().click()
           await page.locator('.lab-entry details summary').first().click()

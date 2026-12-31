@@ -44,6 +44,7 @@ def _parser() -> argparse.ArgumentParser:
         ("check-pair", "Compare two UTF-8 logs without a template or assumed truth labels."),
         ("shrink", "Replay the original pair and minimize it using the selected filter."),
         ("synthesize", "Repair a compressor using dev cases or private witnesses."),
+        ("apply", "Render a single UTF-8 log, passing through filter stdout, stderr and status."),
         ("gate", "Inspect fold markers and the selected raw lines without a model."),
         ("bench-v3", "Measure the frozen repair and selective recovery, or replay offline."),
         ("bench-cpu", "Run the deterministic CPU benchmark without a model."),
@@ -51,7 +52,14 @@ def _parser() -> argparse.ArgumentParser:
         ("bench-v2", "Run or verify evidence-first and paired host readback studies."),
         ("export-demo", "Prepare the dataset for Pages and the single-file viewer."),
     ]:
-        sub = commands.add_parser(command, help=summary, description=summary, epilog=EXIT_HELP)
+        sub = commands.add_parser(
+            command,
+            help=summary,
+            description=summary,
+            epilog=EXIT_HELP
+            if command != "apply"
+            else "Returns the filter status. Input and setup errors return 3.",
+        )
         if command == "gate":
             from .synthesis.gate import ARMS
 
@@ -59,7 +67,7 @@ def _parser() -> argparse.ArgumentParser:
             sub.add_argument("--input", type=Path, required=True, help="UTF-8 raw log")
             sub.add_argument("--question", required=True)
             continue
-        if command in {"audit", "shrink", "check-pair", "synthesize"}:
+        if command in {"audit", "shrink", "check-pair", "synthesize", "apply"}:
             choices = sub.add_mutually_exclusive_group(required=True)
             choices.add_argument(
                 "--filter",
@@ -71,6 +79,18 @@ def _parser() -> argparse.ArgumentParser:
                 "--cmd",
                 help="Trusted executable and arguments. Raw UTF-8 stdin, no implicit shell.",
             )
+            if command == "apply":
+                sub.add_argument("--input", type=Path, help="UTF-8 log file. Default: stdin.")
+                sub.add_argument(
+                    "--question", required=True, help="Public question used by the projection."
+                )
+                sub.add_argument(
+                    "--patch", type=Path, help="Apply a preservation patch to the specified base."
+                )
+                sub.add_argument(
+                    "--timeout", type=float, default=5.0, help="Seconds per external invocation."
+                )
+                continue
             sub.add_argument(
                 "--filter-version",
                 metavar="REV",
@@ -436,7 +456,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd is None or not args.filter_version.strip():
             parser.error("--filter-version requires --cmd and a nonempty revision")
     try:
-        if args.action in ("audit", "shrink", "check-pair", "synthesize"):
+        if args.action in ("audit", "shrink", "check-pair", "synthesize", "apply"):
             adapter = (
                 SubprocessFilter(args.cmd, args.timeout)
                 if args.cmd is not None
@@ -452,6 +472,14 @@ def main(argv: list[str] | None = None) -> int:
                 if args.filter == NAME:
                     parser.error("select the unpatched base when passing --patch")
                 adapter = Patched(adapter, PreservationPatch.load(args.patch))
+            if args.action == "apply":
+                if not args.question.strip():
+                    parser.error("provide a nonempty public question")
+                source = args.input.read_bytes() if args.input else sys.stdin.buffer.read()
+                result = adapter.run(source.decode("utf-8"), args.question)
+                sys.stdout.buffer.write(result.stdout)
+                sys.stderr.buffer.write(result.stderr)
+                return result.exit_code
             entry = {"audit": _audit, "check-pair": _check_pair, "shrink": _shrink}
             return entry[args.action](args, adapter)
         if args.action == "gate":

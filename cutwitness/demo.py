@@ -14,6 +14,7 @@ from .models import Pair
 from .study.run import TARGETS
 from .study.run import check_archive as check_study
 from .tokens import count
+from .v3_viewer import viewer
 from .witness import Observation, observe
 from .witness.ddmin import Reduction, select
 
@@ -100,6 +101,7 @@ def run(check: bool = False) -> None:
         "matrix": raw["summary"],
         "llm": llm,
         "v2": studies,
+        "v3": viewer(bench),
         "tag": raw["tag"],
         "freeze": raw["freeze"],
     }

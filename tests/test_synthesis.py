@@ -126,6 +126,47 @@ def test_external_command_and_generated_cases(tmp_path):
     assert main(["synthesize", "--filter", "identity", "--output", str(folder)]) == 3
 
 
+def test_apply_single_log_with_patch_and_stdin(tmp_path, capsysbinary):
+    patch = tmp_path / "rules.json"
+    patch.write_text(PreservationPatch(base="error_grep", rules=["region"]).model_dump_json())
+    log = tmp_path / "trace.log"
+    log.write_bytes(b"region=east\r\n")
+    assert (
+        main(
+            [
+                "apply",
+                "--filter",
+                "error_grep",
+                "--input",
+                str(log),
+                "--question",
+                "region=east?",
+                "--patch",
+                str(patch),
+            ]
+        )
+        == 0
+    )
+    assert capsysbinary.readouterr().out == b"\n[keep]\nregion=east"
+    raw = b"first\r\nsecond\x00\n"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from cutwitness.cli import main;raise SystemExit(main())",
+            "apply",
+            "--filter",
+            "identity",
+            "--question",
+            "ok?",
+        ],
+        input=raw,
+        capture_output=True,
+        check=True,
+    )
+    assert proc.stdout == raw and proc.stderr == b""
+
+
 def test_channels_and_different_base():
     class Shell:
         name = "shell"
