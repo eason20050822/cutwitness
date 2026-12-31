@@ -49,6 +49,7 @@ def _parser() -> argparse.ArgumentParser:
         ("apply", "Render a single UTF-8 log, passing through filter stdout, stderr and status."),
         ("gate", "Inspect fold markers and the selected raw lines without a model."),
         ("bench-v3", "Measure the frozen repair and selective recovery, or replay offline."),
+        ("bench-v4", "Verify generalization and anchored readback or run a frozen study."),
         ("bench-cpu", "Run the deterministic CPU benchmark without a model."),
         ("bench-llm", "Run local Qwen inference or verify the recorded responses offline."),
         ("bench-v2", "Run or verify evidence-first and paired host readback studies."),
@@ -68,6 +69,12 @@ def _parser() -> argparse.ArgumentParser:
             sub.add_argument("--filter", choices=ARMS, default="rtk_log_ref")
             sub.add_argument("--input", type=Path, required=True, help="UTF-8 raw log")
             sub.add_argument("--question", required=True)
+            sub.add_argument(
+                "--anchored", action="store_true", help="Inspect v4 decisions on the unmarked view."
+            )
+            sub.add_argument(
+                "--first", choices=("YES", "NO", "READ"), help="Initial answer for --anchored."
+            )
             continue
         if command in {"audit", "shrink", "check-pair", "synthesize", "apply"}:
             choices = sub.add_mutually_exclusive_group(required=True)
@@ -214,8 +221,11 @@ def _parser() -> argparse.ArgumentParser:
             sub.add_argument("--pilot", action="store_true", help="Use development cases only.")
             sub.add_argument("--model", help="Model alias used for chat completions.")
             sub.add_argument("--base-url", help="Existing loopback OpenAI-compatible service URL.")
-        if command == "bench-v3":
+        if command in ("bench-v3", "bench-v4"):
             sub.add_argument("--study", choices=("all", "cpu", "llm"), default="all")
+        if command == "bench-v4":
+            sub.add_argument("--weights", type=Path)
+            sub.add_argument("--server", type=Path)
         if command in ("bench-llm", "bench-v2", "bench-v3"):
             sub.add_argument("--weights", type=Path, help="Path to pinned Q4_K_M GGUF.")
             sub.add_argument("--server", type=Path, help="Path to llama-server executable.")
@@ -509,7 +519,23 @@ def main(argv: list[str] | None = None) -> int:
 
             if not args.question.strip():
                 parser.error("provide a nonempty public question")
-            result = gate(args.input.read_bytes().decode("utf-8"), args.question, args.filter)
+            if bool(args.first) != args.anchored:
+                parser.error("--anchored and --first must be supplied together")
+            text = args.input.read_bytes().decode("utf-8")
+            if args.anchored:
+                from .study_v4.anchor import decide
+
+                view = get_filter(args.filter).run(text, args.question).text()
+                print(
+                    json.dumps(
+                        dict(
+                            view=view,
+                            decision=decide(text, args.question, args.filter, view, args.first),
+                        )
+                    )
+                )
+                return 0
+            result = gate(text, args.question, args.filter)
             print(
                 json.dumps(
                     dict(**asdict(result), read_tokens=count(result.extra)), ensure_ascii=True
@@ -519,6 +545,10 @@ def main(argv: list[str] | None = None) -> int:
             from .cpu import run
 
             run(args.output, args.check, args.verify_minima)
+        elif args.action == "bench-v4":
+            from .study_v4.run import run
+
+            run(args.output, args.check, args.study, args.weights, args.server)
         elif args.action == "bench-v3":
             from .study_v3.run import run
 
