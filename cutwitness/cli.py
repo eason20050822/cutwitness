@@ -17,6 +17,8 @@ from .ci import Case, publish
 from .filters import NAMES, Filter, SubprocessFilter, get_filter
 from .models import Pair, Side, View
 from .synthesis import NAME, Patched, PreservationPatch, frozen
+from .synthesis.generic import NAME as GENERIC
+from .synthesis.generic import Generic, Program
 from .witness import Observation, observe
 from .witness.ddmin import Reduction, minimize, select
 
@@ -72,7 +74,7 @@ def _parser() -> argparse.ArgumentParser:
             choices.add_argument(
                 "--filter",
                 type=lambda s: s.replace("-", "_"),
-                choices=NAMES if command == "synthesize" else (*NAMES, NAME),
+                choices=NAMES if command == "synthesize" else (*NAMES, NAME, GENERIC),
                 help="Built-in filter.",
             )
             choices.add_argument(
@@ -100,6 +102,11 @@ def _parser() -> argparse.ArgumentParser:
                 "--timeout", default=5.0, type=float, help="Seconds per invocation (5)."
             )
             if command == "synthesize":
+                sub.add_argument(
+                    "--generic",
+                    action="store_true",
+                    help="Replay dev-only structural synthesis and leave-one-format-out validation (RTK).",
+                )
                 source = sub.add_mutually_exclusive_group()
                 source.add_argument("--split", choices=["dev"], help="Development only (default).")
                 source.add_argument(
@@ -462,16 +469,28 @@ def main(argv: list[str] | None = None) -> int:
                 if args.cmd is not None
                 else frozen()
                 if args.filter == NAME
+                else Generic()
+                if args.filter == GENERIC
                 else get_filter(args.filter)
             )
             if args.action == "synthesize":
+                if args.generic:
+                    from .synthesis.generic.learn import export
+
+                    return export(args, adapter)
                 from .synthesis.export import run
 
                 return run(args, adapter)
             if args.patch:
-                if args.filter == NAME:
+                if args.filter in (NAME, GENERIC):
                     parser.error("select the unpatched base when passing --patch")
-                adapter = Patched(adapter, PreservationPatch.load(args.patch))
+                spec = json.loads(args.patch.read_bytes())
+                if isinstance(spec, dict) and spec.get("schema_id") == "cutwitness/generic-v2":
+                    if adapter.name != "rtk_log_ref":
+                        parser.error("generic v2 patches require rtk_log_ref")
+                    adapter = Generic(Program.model_validate(spec))
+                else:
+                    adapter = Patched(adapter, PreservationPatch.load(args.patch))
             if args.action == "apply":
                 if not args.question.strip():
                     parser.error("provide a nonempty public question")

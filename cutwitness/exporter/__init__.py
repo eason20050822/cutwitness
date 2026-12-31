@@ -12,6 +12,10 @@ from ..witness.ddmin import Reduction, select
 
 def filter_spec(adapter: Filter, command_version: str | None) -> dict:
     from ..synthesis import Patched
+    from ..synthesis.generic import Generic
+
+    if isinstance(adapter, Generic):
+        return dict(name=adapter.name, program=adapter.program.model_dump(mode="json"))
 
     if isinstance(adapter, Patched):
         return dict(
@@ -112,6 +116,13 @@ def pytest_source(data: dict) -> str:
         for side in ("a", "b")
     }
     runner = _COMMAND if spec["name"] == "subprocess" else _BUILTIN
+    if "program" in spec:
+        runner = """from cutwitness.synthesis.generic import Generic, Program
+
+
+def view(text):
+    return Generic(Program.model_validate(FILTER["program"])).run(text, QUESTION).visible()
+"""
     if "patch" in spec:
         runner = """# Review the command before use.
 from cutwitness.filters import get_filter, SubprocessFilter

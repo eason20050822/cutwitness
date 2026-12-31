@@ -49,7 +49,7 @@ jobs:
           test "$(git rev-parse v2-study-freeze^{commit})" = 0d65ba783f9c17d75d589cfb7661619e3401a235
           test "$(git rev-parse v3-study-freeze^{commit})" = 2d49f78cf5bac5f136709a06d15bc8cbfa8f2b6b
           test "$(git rev-parse v3-study-freeze)" = 260253345d7bea8246422ebc0720d43869a9408f
-          git diff --exit-code v3-study-freeze -- cutwitness/{synthesis,study_v3,byol.py} docs/PROTOCOL_V3.md
+          git diff --exit-code v3-study-freeze -- cutwitness/{synthesis,study_v3,byol.py} docs/PROTOCOL_V3.md ':(exclude)cutwitness/synthesis/generic/**'
           git diff --exit-code v2-study-freeze -- cutwitness/study docs/PROTOCOL_V2.md
           git diff --exit-code v1-filter-freeze -- cutwitness/{corpus,eval,filters,witness,models.py,cpu.py,tokens.py,freeze.py,freeze.json,qwen-tokenizer.json.gz} docs/PROTOCOL.md
       - run: cutwitness bench-cpu --check --verify-minima
