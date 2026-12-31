@@ -273,6 +273,7 @@ export default function Lab({study,strategy,caseId}:{study?:string;strategy?:str
       <a href="#/lab/real" aria-current={version==='real'?'page':undefined}>v2A · 工具实采</a>
       <a href="#/lab/recovery" aria-current={version==='recovery'?'page':undefined}>v2B · 宿主补读</a>
       <a href="#/synthesis/recovery">v3 · 选择性补读</a>
+      <a href="#/v4/recovery/new">v4 · 锚定补读</a>
     </div>
     {version==='v1' ? <>
     <div className="lab-choices">

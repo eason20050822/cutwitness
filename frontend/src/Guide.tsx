@@ -64,6 +64,7 @@ const verify = `cutwitness bench-cpu --check --verify-minima
 cutwitness bench-llm --check
 cutwitness bench-v2 --check
 cutwitness bench-v3 --check
+cutwitness bench-v4 --check
 cutwitness export-demo --check`
 const ownLogs = `cutwitness check-pair --a examples/worker-a.log --b examples/worker-b.log --question "Did worker=1002 ever emit ERROR?" --filter rtk_log_ref --shrink --export-ci artifacts/worker --report-html artifacts/worker/report.html --junit-xml artifacts/pair.xml --github-annotations`
 const externalLogs = `cutwitness check-pair --a before.log --b after.log --stderr-a before.err --stderr-b after.err --exit-a 0 --exit-b 0 --question "Did the retry fail?" --cmd "python filter.py" --shrink --export-ci artifacts/retry`
@@ -194,6 +195,9 @@ export default function Guide() {
           <Snippet title="apply" code={'cutwitness apply --filter rtk_log_ref --patch local-repair/patch.json --input examples/worker-b.log --question "Did worker=1002 ever emit ERROR?"'} />
           <p>省略 --input 即从 stdin 读。apply 只输出过滤结果，透传过滤器的 stderr 和退出码。</p>
           <Snippet title="gate" code={'cutwitness gate --filter rtk_log_ref --input examples/worker-b.log --question "Did worker=1002 ever emit ERROR?"'} />
+          <p>v4 在开发集上重新合成跨格式规则。给定首答后，可以单独看门控选择的原行、行号与跳过原因。两条路径独立运行。</p>
+          <Snippet title="跨格式规则" code={'cutwitness synthesize --generic --filter rtk_log_ref --output generic\ncutwitness apply --filter cegis_generic_v2 --input examples/worker-b.log --question "Did worker=1002 ever emit ERROR?"'} />
+          <Snippet title="锚定补读" code={'cutwitness gate --anchored --first NO --filter rtk_log_ref --input examples/worker-b.log --question "Did worker=1002 ever emit ERROR?"'} />
           <p>查看 [H] / [L]、命中的原文行和补读 token。行号从 0 开始。该命令不调用模型。</p>
         </section>
         <section>

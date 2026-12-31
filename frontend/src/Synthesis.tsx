@@ -180,6 +180,7 @@ export default function Synthesis({tab,subset,item}:{tab?:string;subset?:string;
         <a href="#/synthesis" aria-current={section==='rules'?'page':undefined}>规则与前沿</a>
         <a href="#/synthesis/cpu" aria-current={section==='cpu'?'page':undefined}>CPU 泛化</a>
         <a href="#/synthesis/recovery" aria-current={section==='recovery'?'page':undefined}>7B 补读账本</a>
+        <a href="#/v4">v4 · 跨格式</a>
       </div>
     </div>
     {section==='rules'?<>

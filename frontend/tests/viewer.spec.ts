@@ -233,11 +233,74 @@ for (const mode of ['site', 'offline']) {
       await expect(page.locator('.v3-balance').last()).toContainText('20/72')
     })
 
+    test('v4 matrix, fixed certificate, budget frontier and independent CLI traces',async({page})=>{
+      await visit(page,'v4')
+      await expect(page.locator('.v4-result')).toContainText('16 → 0')
+      await page.getByRole('button',{name:'节省率',exact:true}).click()
+      await expect(page.locator('.v4-heat')).toContainText('84.7%')
+      const slider=page.getByLabel('v4 增量上限')
+      await slider.press('Home')
+      await expect(page.locator('.v3-picked')).toContainText('23/30')
+      await page.locator('.v4-heat a[href="#/v4/matrix/real"]').first().click()
+      await expect(page.locator('.v4-result')).toContainText('23 → 6')
+      await expect(page.getByLabel('泛化样本').locator('option')).toHaveCount(6)
+      await expect(slider).toHaveValue('64')
+      await page.locator('.v4 details > summary').last().click()
+      await expect(page.locator('.v4 .v3-trial')).toHaveCount(9)
+      await page.locator('a[href="#/v4/blind"]').click()
+      await expect(page.locator('.v4-board a')).toHaveCount(30)
+      await page.getByLabel('new-gcc-1',{exact:true}).click()
+      await expect(page.locator('.v4-raw').first()).toContainText('warning:')
+      await page.locator('.v4-side summary').first().click()
+      await expect(page.locator('.v4-side').first()).toContainText('stderr')
+      await page.getByLabel('只看有错答的题').check()
+      await expect(page.locator('.v4-board a')).toHaveCount(9)
+      await page.getByLabel('逐例压缩基座').selectOption('context_mode_ref')
+      await page.reload()
+      await expect(page.getByLabel('逐例压缩基座')).toHaveValue('context_mode_ref')
+      await expect(page.locator('.v4 h2').filter({hasText:'new-gcc-1'})).toBeVisible()
+    })
+
+    test('v4 harms preserve order and charge the shared first answer once',async({page})=>{
+      await visit(page,'lab')
+      await page.getByText('v4 · 锚定补读').click()
+      await expect(page.locator('.v4-bars')).toContainText('全对 77/90')
+      await expect(page.locator('.v4-bills')).toContainText('574.9')
+      await page.locator('.v4-bars button').last().click()
+      await expect(page.locator('.v4-bars')).toContainText('12,148.2')
+      await page.locator('a[href="#/v4/harms"]').click()
+      await expect(page.locator('.v4-picks a')).toHaveCount(7)
+      await page.locator('a[href="#/v4/harms/b13-f5-head_tail"]').click()
+      await expect(page.locator('.v4-side').first()).toContainText('step=23 chmod 0755')
+      await expect(page.locator('.v4-side').first()).toContainText('step=14 chmod 0644')
+      await page.locator('.v4 a.v3-link').click()
+      await expect(page.getByLabel('7B 核账样本')).toHaveValue('b13-f5')
+      await expect(page.locator('.v4-bills')).toContainText('790.4')
+      await page.getByLabel('7B 核账样本').selectOption('b01-f5')
+      await page.getByLabel('逐例压缩基座').selectOption('rtk_log_ref')
+      for (const side of await page.locator('.v4-side').all()){
+        const details=side.locator('details').last()
+        await details.locator('summary').click()
+        const raw=JSON.parse(await details.locator('pre').innerText())
+        expect(raw.v4.decision.tokens).toBeLessThanOrEqual(64)
+        if(raw.v4.turn) expect(raw.v4.turn.messages.slice(0,2)).toEqual(raw.sharedFirst.messages)
+      }
+      await page.getByLabel('成本统计范围').selectOption('context_mode_ref')
+      await expect(page.locator('.v4-bills')).toContainText('无定义')
+    })
+
     test('375px layout fits every route including raw JSON', async ({page}) => {
       await page.setViewportSize({width:375,height:812})
-      for (const slug of ['matrix','lab','cli','synthesis','scope']) {
+      for (const slug of ['matrix','lab','cli','synthesis','v4','scope']) {
         await visit(page,slug)
         await expect(page.locator('nav [aria-current=page]')).toHaveAttribute('href','#/'+slug)
+        if(slug==='v4'){
+          for (const tab of ['matrix','blind','harms','recovery']){
+            await page.locator('.v3-head a[href="#/v4/'+tab+'"]').click()
+            if(tab==='recovery')await page.locator('.v4-side details summary').last().click()
+            expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(375)
+          }
+        }
         if(slug==='synthesis'){
           for(const tab of ['cpu','recovery']){
             await page.locator('.v3-head a[href="#/synthesis/'+tab+'"]').click()

@@ -49,6 +49,10 @@ jobs:
           test "$(git rev-parse v2-study-freeze^{commit})" = 0d65ba783f9c17d75d589cfb7661619e3401a235
           test "$(git rev-parse v3-study-freeze^{commit})" = 2d49f78cf5bac5f136709a06d15bc8cbfa8f2b6b
           test "$(git rev-parse v3-study-freeze)" = 260253345d7bea8246422ebc0720d43869a9408f
+          test "$(git rev-parse v4-generalization-freeze^{commit})" = 8f102cb84588c8ed2b953d82f01d9dfced5464a5
+          test "$(git rev-parse v4-generalization-freeze)" = 2efbda5038fe6a41593d2f454f194151f2e8758e
+          git diff --exit-code d9caef7652a140c2c3421e0aed8446f9c1941fd5 -- cutwitness/synthesis/generic cutwitness/study_v4/cpu.py
+          git diff --exit-code v4-generalization-freeze -- cutwitness/{synthesis/generic,study_v4} docs/PROTOCOL_V4.md benchmarks/v4_historical_cpu.json
           git diff --exit-code v3-study-freeze -- cutwitness/{synthesis,study_v3,byol.py} docs/PROTOCOL_V3.md ':(exclude)cutwitness/synthesis/generic/**'
           git diff --exit-code v2-study-freeze -- cutwitness/study docs/PROTOCOL_V2.md
           git diff --exit-code v1-filter-freeze -- cutwitness/{corpus,eval,filters,witness,models.py,cpu.py,tokens.py,freeze.py,freeze.json,qwen-tokenizer.json.gz} docs/PROTOCOL.md
@@ -57,6 +61,7 @@ jobs:
       - run: cutwitness bench-llm --check
       - run: cutwitness bench-v2 --check
       - run: cutwitness bench-v3 --check
+      - run: cutwitness bench-v4 --check
       - run: cutwitness export-demo --check
 
   viewer:

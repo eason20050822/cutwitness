@@ -15,6 +15,7 @@ from .study.run import TARGETS
 from .study.run import check_archive as check_study
 from .tokens import count
 from .v3_viewer import viewer
+from .v4_viewer import viewer as v4_viewer
 from .witness import Observation, observe
 from .witness.ddmin import Reduction, select
 
@@ -96,12 +97,14 @@ def run(check: bool = False) -> None:
         archive = json.loads((bench / name).read_text(encoding="utf-8"))
         check_study(archive, key)
         studies[key] = archive
+    v3 = viewer(bench)
     data = {
         "samples": examples,
         "matrix": raw["summary"],
         "llm": llm,
         "v2": studies,
-        "v3": viewer(bench),
+        "v3": v3,
+        "v4": v4_viewer(bench, v3["llm"]),
         "tag": raw["tag"],
         "freeze": raw["freeze"],
     }

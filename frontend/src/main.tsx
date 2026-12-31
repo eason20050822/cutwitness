@@ -7,12 +7,13 @@ import Microscope from './Microscope'
 import Guide from './Guide'
 import Matrix from './Matrix'
 import Lab from './Lab'
-import {GitBranch} from 'lucide-react'
+import {GitBranch, ScanSearch} from 'lucide-react'
+import Generalization from './Generalization'
 import Synthesis from './Synthesis'
 
 const nav = [
   ['scope','反例显微镜',ScanLine],['matrix','审计矩阵',Grid2X2],
-  ['synthesis','规则合成',GitBranch],['lab','7B 实验室',ChartNoAxesCombined],['cli','CLI 与 CI',SquareTerminal],
+  ['synthesis','规则合成',GitBranch],['v4','泛化验证',ScanSearch],['lab','7B 实验室',ChartNoAxesCombined],['cli','CLI 与 CI',SquareTerminal],
 ] as const
 const repo = 'https://github.com/eason20050822/cutwitness'
 
@@ -58,13 +59,14 @@ function App(){
       </div>
     </header>
     <main className="site-frame page">
-      {active[0]==='synthesis'?<Synthesis tab={id} subset={filter} item={caseId}/>:active[0]==='matrix'?<Matrix openCase={openCase}/>:active[0]==='lab'?<Lab study={id} strategy={filter} caseId={caseId}/>:active[0]==='cli'?<Guide/>:
+      {active[0]==='v4'?<Generalization tab={id} subset={filter} item={caseId}/>:active[0]==='synthesis'?<Synthesis tab={id} subset={filter} item={caseId}/>:active[0]==='matrix'?<Matrix openCase={openCase}/>:active[0]==='lab'?<Lab study={id} strategy={filter} caseId={caseId}/>:active[0]==='cli'?<Guide/>:
         <Microscope key={sample.id+mode} sample={sample} filter={mode} openCase={openCase}/>}
     </main>
     <footer className="site-frame foot">
       <span><CircleDot size={12}/> CutWitness <ChevronRight size={12}/><a href={repo+'/tree/'+data.tag} target="_blank" rel="noreferrer">{data.tag}</a>
       <a href={repo+'/tree/v2-study-freeze'} target="_blank" rel="noreferrer">v2-study-freeze</a>
-      <a href={repo+'/tree/v3-study-freeze'} target="_blank" rel="noreferrer">v3-study-freeze</a></span>
+      <a href={repo+'/tree/v3-study-freeze'} target="_blank" rel="noreferrer">v3-study-freeze</a>
+      <a href={repo+'/tree/v4-generalization-freeze'} target="_blank" rel="noreferrer">v4-generalization-freeze</a></span>
       <span>SHA256 {data.freeze.slice(0,12)} · MIT</span>
     </footer>
   </>

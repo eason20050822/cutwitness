@@ -22,6 +22,8 @@ try {
         if ($LASTEXITCODE) { throw 'Study v2 archives did not verify' }
         & $cli bench-v3 --check
         if ($LASTEXITCODE) { throw 'Study v3 archives did not verify' }
+        & $cli bench-v4 --check
+        if ($LASTEXITCODE) { throw 'Study v4 archives did not verify' }
         & $cli export-demo --check
         if ($LASTEXITCODE) { throw 'Viewer data did not verify' }
     }

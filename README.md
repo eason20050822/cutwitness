@@ -4,6 +4,8 @@
 
 Agent 把 40 次 ERROR 折成一条，唯一来自 `worker=1002` 的错误也跟着消失了。CutWitness 给压缩器喂两份不同的工具输出。如果 stdout、stderr 和退出码完全相同，就同步删行，把这对输入缩成可提交的 pytest 回归用例。
 
+**Study v4**　[跨格式矩阵](https://eason20050822.github.io/cutwitness/#/v4) · [30 对新盲测](https://eason20050822.github.io/cutwitness/#/v4/blind) · [七组误伤复盘](https://eason20050822.github.io/cutwitness/#/v4/harms) · [7B 锚定补读](https://eason20050822.github.io/cutwitness/#/v4/recovery) · [冻结协议](docs/PROTOCOL_V4.md)
+
 **Study v3**　[逐轮合成与 Pareto 选点](https://eason20050822.github.io/cutwitness/#/synthesis) · [留出集复验](https://eason20050822.github.io/cutwitness/#/synthesis/cpu) · [补读成本瀑布图](https://eason20050822.github.io/cutwitness/#/synthesis/recovery) · [冻结协议](docs/PROTOCOL_V3.md)
 
 **Study v2**　[24 对真实工具输出](https://eason20050822.github.io/cutwitness/#/lab/real) · [宿主补读净收益](https://eason20050822.github.io/cutwitness/#/lab/recovery) · [冻结协议](docs/PROTOCOL_V2.md)
@@ -63,6 +65,32 @@ cutwitness audit --filter rtk_log_ref --split dev --pair d01-f0 --shrink --expor
 
 自己的工具用 `cutwitness audit --cmd "python filter.py" --suite logs --shrink`。导出时可用 `--filter-version` 附上工具版本或提交号。每侧独立进程，从 stdin 读取 UTF-8，默认 5 秒超时。只运行可信、可重复调用的命令。[Python、TypeScript、Rust 和 Actions 接入示例](https://eason20050822.github.io/cutwitness/#/cli)
 
+## Study v4 · 换一批工具还能分清吗
+
+v3 学会了保留 `worker=` 这样的键。GCC 却把主体写在行首，诊断名放在末尾。v4 从问题提取主体，绑定同一行的状态，识别不到状态时尝试保留短原行。只用 80 对开发数据和 10 对语法探针做九折留一格式验证。[通用规则](cutwitness/synthesis/generic/cegis_generic_v2.json) 先于历史复验固定，[8f102cb](https://github.com/eason20050822/cutwitness/tree/v4-generalization-freeze) 再锁定新题生成、门控、提示和计费。
+
+| CPU · 翻转对 | v3 字面键碰撞 | v4 结构槽碰撞 | v4 节省率 |
+|---|---:|---:|---:|
+| 开发集 | 0/60 | 0/60 | 83.74% |
+| 合成留出 | 54/120 | 12/120 | 81.70% |
+| 旧实采 | 23/24 | 6/24 | 90.03% |
+| 新盲测 | 16/30 | 0/30 | 84.73% |
+
+[新盲测](benchmarks/real_blind_v4.json) 用 Ruff、tsc、GCC、ripgrep、tar、curl 各跑五对。目标文件和干扰文件交换状态，总数保持不变。全部 60 份输出都二次核对。观察到零碰撞仍要检查留下了什么。GCC 有一对只靠 `warning` 和 `warning not` 区分，诊断选项没保住。
+
+`--generic` 在 RTK Log Ref 上重放固定的开发集搜索，生成 `cv.json`、`patch.json` 和回归测试。下面的 `gate` 直接看未加标的首答是否值得追加一次查询。它只给出选择结果，不启动模型。
+
+```sh
+cutwitness synthesize --generic --filter rtk_log_ref --output .local/generic
+python -m pytest -q .local/generic
+cutwitness apply --filter cegis_generic_v2 --input examples/worker-b.log --question "Did worker=1002 ever emit ERROR?"
+cutwitness gate --anchored --first NO --filter rtk_log_ref --input examples/worker-b.log --question "Did worker=1002 ever emit ERROR?"
+```
+
+**7B 的取舍**　另用三种原始压缩基座测试补读。v4 只在折叠区找到缺失的目标证据时回填 1–2 行，上限 64 token。新盲测里 v2 全对 **87/90** 组，v3 **49/90**，v4 **77/90**。v4 比 v2 少发 77,529 个输入 token，也少答对 10 组。旧恢复题上 v4 救回 14 组，保住 v3 误改的七组，仍有一次单侧答对改错。[分组结果、逐次用量和 95% 区间](docs/BENCHMARK_REPORT.md#study-v4)
+
+[![跨格式泛化矩阵和 17 档预算。右侧选中固定 64 token 上限。](docs/assets/generalization.png)](https://eason20050822.github.io/cutwitness/#/v4)
+
 ## Study v3 · 规则能修到哪里
 
 [![Chromium 断网实拍。合成第一轮针对状态字段，右侧可在 27 个 Pareto 点之间选预算并下载配置。](docs/assets/synthesis.png)](https://eason20050822.github.io/cutwitness/#/synthesis)
@@ -108,6 +136,7 @@ cutwitness bench-llm --pilot --check
 cutwitness bench-llm --check
 cutwitness bench-v2 --check
 cutwitness bench-v3 --check
+cutwitness bench-v4 --check
 cutwitness export-demo --check
 ```
 
